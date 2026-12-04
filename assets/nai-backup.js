@@ -76,7 +76,7 @@ async function backupSelection(scope = 'all', startDate = '', endDate = '', sele
   const linkedRecipeIds = new Set(selectedArtworks.map(item => String(item.recipeId || '')).filter(Boolean));
   const selectedRecipes = types.has('recipes') ? allRecipes.filter(item => itemInDateRange(item, bounds) || linkedRecipeIds.has(String(item.id))) : [];
   const linkedCharacterIds = new Set(selectedArtworks.flatMap(artworkCharacterIds));
-  const linkedWordIds = new Set(selectedArtworks.flatMap(item => [...(Array.isArray(item.wordSources) ? item.wordSources : []).filter(Boolean).map(source => String(source.wordId || '')), ...(Array.isArray(item.exampleWordIds) ? item.exampleWordIds.map(String) : [])]));
+  const linkedWordIds = new Set(selectedArtworks.flatMap(item => [String(item.sceneWordId || ''), ...(Array.isArray(item.wordSources) ? item.wordSources : []).filter(Boolean).map(source => String(source.wordId || '')), ...(Array.isArray(item.exampleWordIds) ? item.exampleWordIds.map(String) : [])]));
   const linkedVibeIds = new Set(selectedArtworks.flatMap(item => (item.vibes || []).map(entry => entry.id)));
   for (const recipe of allRecipes.filter(item => linkedRecipeIds.has(String(item.id)) || selectedRecipes.includes(item))) for (const item of recipe.defaultParams?.vibes || []) linkedVibeIds.add(item.id);
   for (const mix of allVibes.filter(item => item.type === 'bundle' && itemInDateRange(item,bounds))) for (const item of mix.items) linkedVibeIds.add(item.id);
@@ -162,6 +162,7 @@ function mergeRecord(existing, incoming, type = '') {
   if (type === 'collection' && Number.isSafeInteger(incoming.manualOrder) && (existing.manualOrder === undefined || existing.transferId && existing.transferId === incoming.transferId && Number(incoming.updatedAt) > Number(existing.updatedAt))) merged.manualOrder = incoming.manualOrder;
   if (type === 'recipe' && !merged.coverArtworkId && incoming.coverArtworkId) merged._incomingCoverArtworkId = incoming.coverArtworkId;
   if (type === 'artwork') {
+    if (incoming.sceneWordId && (!existing.sceneWordId || Number(incoming.updatedAt) > Number(existing.updatedAt))) merged.sceneWordId = incoming.sceneWordId;
     if (Array.isArray(existing.exampleWordIds) || Array.isArray(incoming.exampleWordIds)) merged.exampleWordIds = [...new Set([...(Array.isArray(existing.exampleWordIds) ? existing.exampleWordIds : []), ...(Array.isArray(incoming.exampleWordIds) ? incoming.exampleWordIds : [])])];
     if (!Array.isArray(existing.wordSources) && Array.isArray(incoming.wordSources)) merged.wordSources = incoming.wordSources;
     if (!promptOrder.valid(existing.promptOrder) && promptOrder.valid(incoming.promptOrder) && existing.fullPrompt === incoming.fullPrompt
@@ -292,7 +293,7 @@ async function analyzeBackupImport(data, restoreRecipeLinks = false) {
   }
   const vibeRecords = await planVibeImport(data.vibeRecords);
   for (const artwork of data.artworks) if(Array.isArray(artwork.vibes)) artwork.vibes = artwork.vibes.map(item => ({...item,id:vibeRecords.idMap.get(String(item.id))||item.id}));
-  for (const recipe of data.recipes) if(Array.isArray(recipe.defaultParams?.vibes)) recipe.defaultParams.vibes = recipe.defaultParams.vibes.map(item => ({...item,id:vibeRecords.idMap.get(String(item.id))||item.id}));
+  for (const recipe of data.recipes) if(Array.isArray(recipe.defaultParams?.vibes)) recipe.defaultParams = { ...recipe.defaultParams, vibes: recipe.defaultParams.vibes.map(item => ({ ...item, id: vibeRecords.idMap.get(String(item.id)) || item.id })) };
   const existingRecipes = await dbAll('recipes');
   const existingArtworks = data.artworks.length ? await backupArtworkMetadata() : [];
   const existingWords = words();
@@ -303,6 +304,7 @@ async function analyzeBackupImport(data, restoreRecipeLinks = false) {
   const wordPlan = prepareRecordPlan(data.words, existingWords, wordContentKey, 'word');
   for (const artwork of data.artworks) {
     if (Array.isArray(artwork.wordSources)) artwork.wordSources = artwork.wordSources.filter(source => source && typeof source.content === 'string').map(source => ({ ...source, wordId: wordPlan.idMap.get(String(source.wordId)) || '' }));
+    if (artwork.sceneWordId) artwork.sceneWordId = wordPlan.idMap.get(String(artwork.sceneWordId)) || '';
     if (Array.isArray(artwork.exampleWordIds)) artwork.exampleWordIds = artwork.exampleWordIds.map(id => wordPlan.idMap.get(String(id))).filter(Boolean);
   }
   const artworkIdMap = new Map();
@@ -367,7 +369,7 @@ async function analyzeBackupImport(data, restoreRecipeLinks = false) {
     recipe.coverArtworkId = null;
     if (!recipePlan.merges.includes(recipe)) recipePlan.merges.push(recipe);
   }
-  const plans = { data, collectionPlan, vibeRecords, characterPlan, recipePlan, wordPlan, artworkPlan: { additions, merges, skipped, idMap: artworkIdMap, restoredRecipeLinks } };
+  const plans = { data, collectionPlan, vibeRecords, characterPlan, recipePlan, wordPlan, artworkPlan: { additions, merges, skipped, idMap: artworkIdMap, originals: new Map(existingArtworks.map(item => [item.id, item])), restoredRecipeLinks } };
   plans.stats = {
     added: additions.length + recipePlan.additions.length + wordPlan.additions.length + characterPlan.additions.length,
     merged: merges.length + recipePlan.merges.length + wordPlan.merges.length + characterPlan.merges.length,
@@ -393,10 +395,9 @@ async function analyzeBackupImport(data, restoreRecipeLinks = false) {
 async function restoreBackupData(data, restoreRecipeLinks = false) {
   if (restoreInProgress) throw new Error('另一个备份正在恢复，请稍后再试');
   restoreInProgress = true;
-  const previousCharacters = localStorage.getItem(CHARACTERS_KEY);
-  const previousWords = localStorage.getItem(WORDS_KEY);
-  let localWritten = false;
+  const localWrites = [];
   try {
+  const originals = new Map([CHARACTERS_KEY, WORDS_KEY].map(key => [key, localStorage.getItem(key)]));
   const plan = await analyzeBackupImport(data, restoreRecipeLinks);
   const existingCharacters = characters();
   const existingWords = words();
@@ -404,9 +405,16 @@ async function restoreBackupData(data, restoreRecipeLinks = false) {
     const map = new Map(merges.map(item => [String(item.id), item]));
     return existing.map(item => map.get(String(item.id)) || item);
   };
-  localWritten = true;
-  if (plan.characterPlan.additions.length || plan.characterPlan.merges.length) writeLocalLibrary(CHARACTERS_KEY, 'character', [...plan.characterPlan.additions, ...replaceMerged(existingCharacters, plan.characterPlan.merges)]);
-  if (plan.wordPlan.additions.length || plan.wordPlan.merges.length) writeLocalLibrary(WORDS_KEY, 'word', [...plan.wordPlan.additions, ...replaceMerged(existingWords, plan.wordPlan.merges)]);
+  for (const [key, type, existing, changes] of [
+    [CHARACTERS_KEY, 'character', existingCharacters, plan.characterPlan],
+    [WORDS_KEY, 'word', existingWords, plan.wordPlan]
+  ]) {
+    if (!changes.additions.length && !changes.merges.length) continue;
+    if (localStorage.getItem(key) !== originals.get(key)) throw new Error('恢复期间资料库已修改，请重新预览备份');
+    const next = [...changes.additions, ...replaceMerged(existing, changes.merges)];
+    writeLocalLibrary(key, type, next);
+    localWrites.push({ key, before: originals.get(key), written: JSON.stringify(next), changes });
+  }
   if (characters().length < existingCharacters.length + plan.characterPlan.additions.length) throw new Error('人物库写入没有完成，请检查浏览器存储空间');
   if (words().length < existingWords.length + plan.wordPlan.additions.length) throw new Error('散词库写入没有完成，请检查浏览器存储空间');
   await withArtworkStorage(async () => {
@@ -435,15 +443,11 @@ async function restoreBackupData(data, restoreRecipeLinks = false) {
   for (const record of [...plan.collectionPlan.additions, ...plan.collectionPlan.merges]) transaction.objectStore('collections').put(record);
   for (const record of plan.vibeRecords || []) transaction.objectStore('vibes').put(record);
   for (const record of artworkMerges) {
-    const previous = plan.artworkPlan.restoredRecipeLinks.get(record.id);
-    if (!previous) {
-      artworks.put(record);
-      continue;
-    }
+    const previous = plan.artworkPlan.originals.get(record.id);
     const request = artworks.get(record.id);
     request.onsuccess = () => {
       const current = request.result;
-      if (!current || current.recipeId !== previous.recipeId || current.updatedAt !== previous.updatedAt) {
+      if (!current || JSON.stringify(artworkMetadata(current)) !== JSON.stringify(previous)) {
         failure = new Error('恢复期间图片归属或资料已修改，请重新预览备份');
         transaction.abort();
         return;
@@ -468,7 +472,7 @@ async function restoreBackupData(data, restoreRecipeLinks = false) {
   } catch (error) { transaction.abort(); reject(error); }
   });
   });
-  localWritten = false;
+  localWrites.length = 0;
   await refreshCollections();
   renderCharacters();
   renderWords();
@@ -477,10 +481,20 @@ async function restoreBackupData(data, restoreRecipeLinks = false) {
   await refreshVibes();
   return { ...plan.stats, skippedCount: plan.stats.skipped, mergedCount: plan.stats.merged };
   } catch (error) {
-    if (localWritten) {
-      for (const [key, value] of [[CHARACTERS_KEY, previousCharacters], [WORDS_KEY, previousWords]]) {
-        if (value === null) localStorage.removeItem(key);
-        else localStorage.setItem(key, value);
+    for (const { key, before, written, changes } of localWrites) {
+      const current = localStorage.getItem(key);
+      if (current === written) {
+        if (before === null) localStorage.removeItem(key);
+        else localStorage.setItem(key, before);
+      } else if (current) {
+        // Another tab edited the library. Undo only records still exactly as we wrote them.
+        const previous = new Map(JSON.parse(before || '[]').map(item => [item.id, item]));
+        const changed = new Map([...changes.additions, ...changes.merges].map(item => [item.id, JSON.stringify(item)]));
+        const reverted = JSON.parse(current).flatMap(item => {
+          if (changed.get(item.id) !== JSON.stringify(item)) return [item];
+          return previous.has(item.id) ? [previous.get(item.id)] : [];
+        });
+        localStorage.setItem(key, JSON.stringify(reverted));
       }
     }
     throw error;

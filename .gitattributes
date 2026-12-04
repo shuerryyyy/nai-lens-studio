@@ -7,3 +7,5 @@ index.html text eol=lf
 manifest.webmanifest text eol=lf
 pwa-shell.js text eol=lf
 assets/favicon.svg text eol=lf
+sw.js text eol=lf
+SHA256SUMS.txt text eol=lf

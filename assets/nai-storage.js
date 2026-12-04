@@ -219,6 +219,10 @@ function deleteGalleryRecipe(recipeId) {
   });
 }
 
+function artworkMetadata({ blob, ...record }) {
+  return { ...record, _backupBlobSize: blob?.size ?? blob?.bytes?.byteLength ?? 0 };
+}
+
 function backupArtworkMetadata() {
   return new Promise((resolve, reject) => {
     const records = [], tx = db.transaction('artworks', 'readonly');
@@ -226,12 +230,11 @@ function backupArtworkMetadata() {
     request.onsuccess = () => {
       const cursor = request.result;
       if (!cursor) return;
-      const { blob, ...record } = cursor.value;
-      records.push({ ...record, _backupBlobSize: blob?.size ?? blob?.bytes?.byteLength ?? 0 });
+      records.push(artworkMetadata(cursor.value));
       cursor.continue();
     };
     tx.oncomplete = () => resolve(records);
-    tx.onabort = tx.onerror = () => reject(tx.error || request.error || new Error('读取图片资料失败'));
+    tx.onabort = tx.onerror = () => reject(tx.error || new Error('读取图片资料失败'));
   });
 }
 

@@ -50,6 +50,7 @@ function planBackupVolumes(selected, targetBytes = BACKUP_PART_BYTES) {
       if (item.folderId) dependency('collections', item.folderId);
       if (kind === 'artworks') {
         dependency('recipes', item.recipeId);
+        dependency('words', item.sceneWordId);
         artworkCharacterIds(item).forEach(id => dependency('characters', id));
         for (const source of Array.isArray(item.wordSources) ? item.wordSources : []) if (source) dependency('words', source.wordId);
         for (const id of Array.isArray(item.exampleWordIds) ? item.exampleWordIds : []) dependency('words', id);
@@ -93,7 +94,7 @@ async function exportBackupRecord(type, record, state) {
     return word ? { ...source, author: word.author || '', sourceUrl: word.sourceUrl || '', name: word.name || '' } : source;
   });
   if (!state.types.has('recipes')) exported.recipeId = '';
-  if (!state.types.has('words')) exported.exampleWordIds = [];
+  if (!state.types.has('words')) { exported.exampleWordIds = []; delete exported.sceneWordId; }
   if (!state.types.has('characters')) { exported.characterId = ''; exported.characterIds = []; }
   return { ...exported, blob: await blobToDataURL(blob) };
 }

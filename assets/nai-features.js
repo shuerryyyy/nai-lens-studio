@@ -352,11 +352,12 @@ function groupRenderedLibrary(type, list, host, selector) {
   host.classList.toggle('folder-mode', folders.length > 0);
   if (!folders.length) return;
   const nodes = [...host.querySelectorAll(`:scope > ${selector}`)];
-  const entries = list.map((record, index) => ({ record, node: nodes[index] })).filter(entry => entry.node);
+  const entries = list.map((record, index) => ({ record, node: nodes[index] })).filter(entry => type === 'artworks' || entry.node);
   host.replaceChildren();
-  const validIds = new Set(folders.map(item => item.id));
-  const groups = [...folders.map(folder => ({ folder, entries: entries.filter(item => item.record.folderId === folder.id) })), { folder: { id: '', name: '未归入文件夹' }, entries: entries.filter(item => !validIds.has(item.record.folderId)) }];
-  for (const { folder, entries: grouped } of groups) {
+  const groups = new Map(folders.map(folder => [folder.id, { folder, entries: [] }]));
+  const unfiled = { folder: { id: '', name: '未归入文件夹' }, entries: [] };
+  for (const entry of entries) (groups.get(entry.record.folderId) || unfiled).entries.push(entry);
+  for (const { folder, entries: grouped } of [...groups.values(), unfiled]) {
     if (!folder.id && !grouped.length) continue;
     const section = document.createElement('section'); section.className = 'folder-group'; section.dataset.folderId = folder.id;
     const header = document.createElement('div'); header.className = 'folder-heading';
@@ -366,7 +367,11 @@ function groupRenderedLibrary(type, list, host, selector) {
     body.id = `folder-${type}-${folder.id || 'unfiled'}`; toggle.setAttribute('aria-controls', body.id);
     const stateKey = `nai_folder_open_${type}_${folder.id || 'unfiled'}`;
     let open = localStorage.getItem(stateKey) !== 'false';
-    const setOpen = () => { body.hidden = !open; toggle.setAttribute('aria-expanded', String(open)); };
+    const setOpen = () => {
+      body.hidden = !open;
+      if (open && type === 'artworks' && grouped.length && !body.childElementCount) appendLibraryPages(body, grouped.map(entry => entry.record), true);
+      toggle.setAttribute('aria-expanded', String(open));
+    };
     setOpen(); toggle.onclick = () => { open = !open; setOpen(); try { localStorage.setItem(stateKey, String(open)); } catch { toast('已切换展开状态，但浏览器未能记住设置'); } };
     if (type === 'recipes' && folder.id) {
       const handle = quietTool('grip-vertical', `拖动排序：${folder.name}；也可用上下方向键、Home 或 End 调整`);
@@ -395,7 +400,7 @@ function groupRenderedLibrary(type, list, host, selector) {
       header.append(rename, remove);
     }
     body.classList.toggle('single-row', type === 'artworks' && grouped.length > 0 && grouped.length <= 3);
-    for (const { record, node } of grouped) {
+    for (const { record, node } of type === 'artworks' ? [] : grouped) {
       if (!record.virtual) {
         const move = quietTool('folder-input', '移动到文件夹');
         move.dataset.folderMove = String(record.id);
@@ -486,7 +491,7 @@ async function initWorkbenchFeatures() {
   const panel = document.querySelector('.vibe-panel');
   const disclosure = document.createElement('details'); disclosure.className = 'vibe-panel vibe-disclosure'; disclosure.id = 'vibeDisclosure';
   disclosure.open = localStorage.getItem('nai_vibe_expanded') === 'true';
-  disclosure.innerHTML = '<summary><span>Vibe 参考</span><small id="vibeSummaryCount">未选择</small></summary>';
+  disclosure.innerHTML = '<summary class="advanced-summary"><span>Vibe 参考</span><small id="vibeSummaryCount">未选择</small></summary>';
   panel.firstElementChild.remove();
   const content = document.createElement('div'); content.className = 'vibe-disclosure-content';
   while (panel.firstChild) content.append(panel.firstChild);
@@ -498,17 +503,40 @@ async function initWorkbenchFeatures() {
 // UI-only facets: recipe association, descriptive tags and storage folders stay separate.
 const galleryFacets = { recipe: '', character: '', tag: '', model: '', favorite: false };
 let galleryFiltersOpen = false;
-function matchesGalleryFacets(item) {
+function galleryCharacterIndex(images, people) {
+  const byId = new Map(people.map(person => [String(person.id), person]));
+  const aliases = new Map();
+  const remember = (name, id) => {
+    if (name) aliases.set(name, aliases.has(name) && aliases.get(name) !== id ? null : id);
+  };
+  people.forEach(person => remember(person.name, String(person.id)));
+  const savedNames = item => Array.isArray(item.characterNames) ? item.characterNames : (item.characterName ? [item.characterName] : []);
+  for (const item of images) {
+    const names = savedNames(item), ids = artworkCharacterIds(item);
+    if (ids.length === names.length) ids.forEach((id, i) => remember(names[i], String(id)));
+  }
+  return new Map(images.map(item => {
+    const names = savedNames(item);
+    let ids = artworkCharacterIds(item);
+    if (!ids.length && !names.length) ids = inferredArtworkCharacterIds(item, people);
+    const entries = Array.from({ length: Math.max(ids.length, names.length) }, (_, i) => {
+      const id = ids[i] || aliases.get(names[i]);
+      return [id ? 'id:' + id : 'name:' + names[i], byId.get(String(id))?.name || names[i]];
+    });
+    return [item, entries.filter(([, name]) => name)];
+  }));
+}
+function matchesGalleryFacets(item, characters) {
   return (!galleryFacets.recipe || (galleryFacets.recipe === '__none__' ? !item.recipeId : String(item.recipeId) === galleryFacets.recipe))
-    && (!galleryFacets.character || artworkCharacterNames(item).includes(galleryFacets.character))
+    && (!galleryFacets.character || characters.some(([id]) => id === galleryFacets.character))
     && (!galleryFacets.tag || (item.tags || []).includes(galleryFacets.tag))
     && (!galleryFacets.model || item.model === galleryFacets.model)
     && (!galleryFacets.favorite || Boolean(item.favorite));
 }
-function renderGalleryFacets(host) {
+function renderGalleryFacets(host, characterFacets) {
   const choices = {
     recipe: [['__none__', '未关联配方'], ...recipesCache.map(item => [String(item.id), item.name])],
-    character: [...new Set(artworksCache.flatMap(artworkCharacterNames))].map(name => [name, name]),
+    character: [...new Map([...characterFacets.values()].flat())],
     tag: [...new Set(artworksCache.flatMap(item => item.tags || []))].map(name => [name, name]),
     model: [...new Set(artworksCache.map(item => item.model).filter(Boolean))].map(name => [name, shortModel(name)])
   };

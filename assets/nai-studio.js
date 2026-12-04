@@ -25,8 +25,7 @@ let currentImage = null;
 let pendingImport = null;
 let latestUrl = '';
 let latestArtwork = null;
-let galleryUrls = [];
-let libraryUrls = [];
+
 let pickerKind = '';
 const pickerViewStates = {};
 let originalSeed = '';
@@ -171,6 +170,8 @@ document.querySelectorAll('dialog').forEach(dialog => {
   dialog.addEventListener('close', () => {
     if (dialog.open) return;
     if (dialog.id === 'imageDialog') {
+      imageOpenRequest++;
+      dialog.removeAttribute('aria-busy');
       if (imagePreviewUrl) URL.revokeObjectURL(imagePreviewUrl);
       imagePreviewUrl = '';
       $('imageDialogPreview').removeAttribute('src');
@@ -510,6 +511,7 @@ function updateModelUI() {
 }
 
 function switchView(name) {
+  imageOpenRequest++;
   document.querySelectorAll('.view').forEach(view => view.classList.toggle('active', view.id === `view-${name}`));
   document.querySelectorAll('[data-view]').forEach(button => {
     const active = button.dataset.view === name;
@@ -520,6 +522,7 @@ function switchView(name) {
   $('topViewName').textContent = { create: '创作台', gallery: '配方档案', library: '图库', characters: '人物库', words: '散词库' }[name];
   if (name === 'gallery') renderRecipes();
   if (name === 'library') renderImageLibrary();
+  else clearLibraryGrid();
   if (name === 'characters') renderCharacters();
   if (name === 'words') renderWords();
   if (matchMedia('(max-width:760px), (max-width:1100px) and (pointer:coarse)').matches) window.scrollTo({top:0,behavior:'instant'});
@@ -636,7 +639,7 @@ function renderCharacters() {
   ].join(' ').toLowerCase().includes(query));
   listElement.innerHTML = list.length ? list.map(character => {
     const prompt = characterPrompt(character);
-    return `<article class="character-card"><div class="character-head"><div><h2>${escapeHTML(character.name)}</h2><div class="chips">${(character.tags || []).map(tag => `<span class="chip">${escapeHTML(tag)}</span>`).join('') || '<span class="chip">未添加标签</span>'}</div></div><button class="icon-btn${character.favorite ? ' favorite-active' : ''}" data-character-favorite="${escapeHTML(character.id)}" type="button" aria-label="${character.favorite ? '取消收藏' : '收藏'}${escapeHTML(character.name)}" aria-pressed="${Boolean(character.favorite)}">${icon('star')}</button></div><p class="character-prompt">${escapeHTML(prompt || '还没有完整人物提示词')}</p>${character.negativePrompt ? `<p class="character-prompt">专属负面词：${escapeHTML(character.negativePrompt)}</p>` : ''}<div class="character-actions"><button class="primary" data-character-use="${escapeHTML(character.id)}" type="button">放入创作台</button><button class="secondary" data-character-copy="${escapeHTML(character.id)}" type="button">复制完整描述</button><button class="secondary" data-character-edit="${escapeHTML(character.id)}" type="button">修改</button><button class="danger-btn" data-character-delete="${escapeHTML(character.id)}" type="button">删除</button></div><details class="character-details"><summary>查看并复制分类资料</summary><div class="character-fields">${Object.keys(characterFieldLabels).map(key => characterDetailHTML(character, key)).join('')}</div></details></article>`;
+    return `<article class="character-card"><div class="character-head"><div><h2>${escapeHTML(character.name)}</h2><div class="chips">${(character.tags || []).map(tag => `<span class="chip">${escapeHTML(tag)}</span>`).join('') || '<span class="chip">未添加标签</span>'}</div></div><button class="icon-btn${character.favorite ? ' favorite-active' : ''}" data-character-favorite="${escapeHTML(character.id)}" type="button" aria-label="${character.favorite ? '取消收藏' : '收藏'}${escapeHTML(character.name)}" aria-pressed="${Boolean(character.favorite)}">${icon('star')}</button></div><p class="character-prompt">${escapeHTML(prompt || '还没有完整人物提示词')}</p>${character.negativePrompt ? `<p class="character-prompt">专属负面词：${escapeHTML(character.negativePrompt)}</p>` : ''}<div class="character-actions"><button class="primary" data-character-use="${escapeHTML(character.id)}" type="button">放入创作台</button><button class="secondary" data-character-copy="${escapeHTML(character.id)}" type="button">复制完整描述</button><button class="secondary" data-character-edit="${escapeHTML(character.id)}" type="button">修改</button><button class="secondary" type="button" data-character-details aria-expanded="false" aria-controls="character-fields-${escapeHTML(character.id)}">查看并复制分类资料</button><button class="danger-btn" data-character-delete="${escapeHTML(character.id)}" type="button">删除</button></div><div class="character-details" id="character-fields-${escapeHTML(character.id)}" hidden><div class="character-fields">${Object.keys(characterFieldLabels).map(key => characterDetailHTML(character, key)).join('')}</div></div></article>`;
   }).join('') : '<div class="empty"><div><b>人物库还是空的</b><span>把常用角色保存下来，以后可以一键放入创作台。</span></div></div>';
   if (typeof groupRenderedLibrary === 'function') groupRenderedLibrary('characters', list, listElement, '.character-card');
   listElement.querySelectorAll('[data-character-use]').forEach(button => button.onclick = () => useCharacter(button.dataset.characterUse));
@@ -647,6 +650,11 @@ function renderCharacters() {
   listElement.querySelectorAll('[data-character-field]').forEach(button => button.onclick = () => {
     const character = characters().find(item => item.id === button.dataset.characterId);
     copyText(character?.[button.dataset.characterField] || '', button, `已复制${characterFieldLabels[button.dataset.characterField]}`);
+  });
+  listElement.querySelectorAll('[data-character-details]').forEach(button => button.onclick = () => {
+    const panel = $(button.getAttribute('aria-controls'));
+    panel.hidden = !panel.hidden;
+    button.setAttribute('aria-expanded', String(!panel.hidden));
   });
   listElement.querySelectorAll('[data-character-edit]').forEach(button => button.onclick = () => openCharacterEditor(button.dataset.characterEdit));
   listElement.querySelectorAll('[data-character-favorite]').forEach(button => button.onclick = () => {
@@ -768,7 +776,7 @@ function pickParams(source = {}) {
 async function refreshData() {
   if (typeof refreshCollections === 'function') await refreshCollections();
   recipesCache = (await dbAll('recipes')).map(item => normalizeLibraryRecord(item, 'recipe')).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-  artworksCache = (await dbAll('artworks')).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  artworksCache = (await backupArtworkMetadata()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
   renderRecipeOptions();
   renderRecipes();
   renderImageLibrary();
@@ -808,7 +816,23 @@ function syncArtistRecipe(preferredId = '') {
   const prompt = normalizedWordPrompt($('artistPrompt').value);
   const matches = recipesCache.filter(recipe => prompt && normalizedWordPrompt(recipe.artistPrompt) === prompt);
   const preferred = matches.find(recipe => String(recipe.id) === String(preferredId));
-  setRecipeAssociation(preferred || (matches.length === 1 ? matches[0] : null));
+  const recipe = preferred || (matches.length === 1 ? matches[0] : null);
+  setRecipeAssociation(recipe);
+  if (recipe) {
+    applyRecipeParams(recipe);
+    updateModelUI();
+  }
+}
+
+function applyRecipeParams(recipe) {
+  if (Array.isArray(recipe.defaultParams?.vibes)) restoreVibeSelection(recipe.defaultParams.vibes, recipe.defaultParams.model);
+  Object.entries(pickParams(recipe.defaultParams || {})).forEach(([key, value]) => {
+    const element = $(key);
+    if (!element || key === 'size' || value === undefined || value === null || (key === 'model' && !value)) return;
+    if (element.tagName === 'SELECT' && !Array.from(element.options).some(option => option.value === value)) return;
+    if (element.type === 'checkbox') element.checked = Boolean(value);
+    else element.value = value;
+  });
 }
 
 function applyRecipe(recipe, includeParams = true) {
@@ -821,16 +845,7 @@ function applyRecipe(recipe, includeParams = true) {
   characterNegativeSuffix = '';
   setRecipeAssociation(recipe);
   resetSeedForSource(recipe);
-  if (includeParams) {
-    if (Array.isArray(recipe.defaultParams?.vibes)) restoreVibeSelection(recipe.defaultParams.vibes, recipe.defaultParams.model);
-    Object.entries(pickParams(recipe.defaultParams || {})).forEach(([key, value]) => {
-      const element = $(key);
-      if (!element || key === 'size' || value === undefined || value === null || (key === 'model' && !value)) return;
-      if (element.tagName === 'SELECT' && !Array.from(element.options).some(option => option.value === value)) return;
-      if (element.type === 'checkbox') element.checked = Boolean(value);
-      else element.value = value;
-    });
-  }
+  if (includeParams) applyRecipeParams(recipe);
   $('recipeSelect').value = recipe.id;
   updateActiveRecipeLabel();
   updateModelUI();
@@ -959,17 +974,6 @@ $('recipeForm').onsubmit = async event => {
 
 function recipeCopyRow(label, value, key) {
   return `<div class="recipe-copy-row"><header><b>${label}</b><button class="copy-btn with-text" data-recipe-copy="${key}">${icon('copy')}<span>复制</span></button></header><p>${escapeHTML(value || '—')}</p></div>`;
-}
-
-function releaseGalleryUrls() {
-  galleryUrls.forEach(url => URL.revokeObjectURL(url));
-  galleryUrls = [];
-}
-
-function artworkUrl(blob) {
-  const url = URL.createObjectURL(blob);
-  galleryUrls.push(url);
-  return url;
 }
 
 function coverFor(recipe) {
@@ -1106,7 +1110,7 @@ function batchBarHTML(visibleIds = []) {
   if (!artworkSelectionMode) return '';
   const visible = visibleIds.map(String);
   const visibleSelected = visible.filter(id => selectedArtworkIds.has(id)).length;
-  return `<div class="batch-bar"><span data-artwork-selection-count>已选择 ${selectedArtworkIds.size} 张</span><button class="secondary" data-batch-all type="button">${visible.length && visibleSelected === visible.length ? '取消全选' : '全选当前'}</button><button class="secondary" data-batch-share type="button" ${batchShareDownloading ? 'disabled' : ''}>下载 JPG 分享版</button><button class="secondary" data-batch-favorite type="button">收藏 / 取消</button><button class="secondary" data-batch-tag type="button">加标签</button><button class="secondary" data-batch-move type="button">更换配方</button><button class="danger-btn" data-batch-delete type="button">删除</button><button class="secondary" data-batch-cancel type="button">退出多选</button></div>`;
+  return `<div class="batch-bar"><span data-artwork-selection-count>已选择 ${selectedArtworkIds.size} 张</span><button class="secondary" data-batch-all type="button">${visible.length && visibleSelected === visible.length ? '取消全选' : '全选当前'}</button><button class="secondary" data-batch-share type="button" ${batchShareDownloading ? 'disabled' : ''}>下载 JPG 分享版</button><button class="secondary" data-batch-favorite type="button">收藏 / 取消</button><button class="secondary" data-batch-tag type="button">加标签</button><button class="secondary" data-batch-move type="button">更换配方</button><button class="secondary" data-batch-scene type="button">更换所属画面描述词</button><button class="danger-btn" data-batch-delete type="button">删除</button><button class="secondary" data-batch-cancel type="button">退出多选</button></div>`;
 }
 
 function setArtworkSelectionMode(enabled) {
@@ -1163,6 +1167,30 @@ function bindBatchBar(root, visibleIds) {
     batchMoveActive = true;
     $('moveRecipeSelect').value = '';
     showDialog('moveDialog');
+  });
+  root.querySelector('[data-batch-scene]')?.addEventListener('click', () => {
+    const ids = selectedArtworks().map(item => item.id);
+    if (!ids.length) return toast('请先选择图片');
+    const scenes = words().filter(word => word.kind === 'scene');
+    if (!scenes.length) return toast('散词库还没有画面描述词');
+    const select = $('moveSceneSelect');
+    select.replaceChildren(...scenes.map(word => new Option(word.name, word.id)));
+    select.selectedIndex = -1;
+    $('moveSceneForm').onsubmit = async event => {
+      event.preventDefault();
+      const word = words().find(word => word.kind === 'scene' && String(word.id) === select.value);
+      if (!word) return toast('请选择有效的画面描述词');
+      const submit = event.submitter;
+      if (submit) submit.disabled = true;
+      try {
+        const updated = await changeGalleryArtworks(ids, () => ({ sceneWordId: String(word.id) }));
+        closeDialog('moveSceneDialog');
+        await refreshData();
+        toast('已将 ' + updated.length + ' 张图片归入「' + word.name + '」');
+      } catch (error) { toast(error.message); }
+      finally { if (submit) submit.disabled = false; }
+    };
+    showDialog('moveSceneDialog');
   });
   root.querySelector('[data-batch-delete]')?.addEventListener('click', () => batchDeleteArtworks().catch(error => toast(error.message)));
   root.querySelector('[data-batch-cancel]')?.addEventListener('click', () => setArtworkSelectionMode(false));
@@ -1293,7 +1321,6 @@ $('batchAuthorForm').onsubmit = async event => {
 function renderRecipes() {
   if (!db) return;
   restoreRecipeInspectorHome();
-  releaseGalleryUrls();
   const query = $('gallerySearch').value.trim().toLowerCase();
   const views = sortRecipeViews(recipeViews());
   const authors = new Set(recipesCache.map(recipe => String(recipe.author || '').trim().toLowerCase()).filter(Boolean));
@@ -1328,7 +1355,7 @@ function renderRecipes() {
       const cover = coverFor(recipe);
       const count = artworksForView(recipe).length;
       const visual = cover
-        ? `<img class="recipe-cover" src="${artworkUrl(cover.blob)}" alt="${escapeHTML(recipe.name)}封面">`
+        ? `<img class="recipe-cover" data-art-thumb="${cover.id}" alt="${escapeHTML(recipe.name)}封面">`
         : '<div class="recipe-cover empty-cover">等待第一张立图</div>';
       return `<button class="recipe-card${currentGalleryRecipeId === recipe.id ? ' active' : ''}${authorSelections.recipes.active && authorSelections.recipes.ids.has(String(recipe.id)) ? ' selected' : ''}" ${authorSelections.recipes.active ? `aria-pressed="${authorSelections.recipes.ids.has(String(recipe.id))}"` : ''} data-recipe-id="${escapeHTML(recipe.id)}">${authorSelections.recipes.active ? `<span class="select-mark" aria-hidden="true">${icon('check')}</span>` : ''}${visual}<div class="recipe-card-body"><div class="recipe-card-title">${recipe.favorite ? `${icon('star')} ` : ''}${escapeHTML(recipe.name)}</div><div class="recipe-card-meta"><span>${count} 张立图</span><span>${escapeHTML((recipe.tags || [])[0] || '未标记')}</span></div></div></button>`;
     }).join('');
@@ -1354,7 +1381,7 @@ function inspectRecipe(recipe) {
   const images = artworksForView(recipe);
   const cover = coverFor(recipe);
   const coverHTML = cover
-    ? `<img src="${artworkUrl(cover.blob)}" alt="${escapeHTML(recipe.name)}封面">`
+    ? `<img data-art-thumb="${cover.id}" alt="${escapeHTML(recipe.name)}封面">`
     : '<div class="recipe-hero-placeholder">暂无立图</div>';
   inspector.className = 'sheet recipe-inspector detail-enter';
   const recipeTools = recipe.virtualKind === 'search'
@@ -1369,7 +1396,7 @@ function inspectRecipe(recipe) {
   const bottomActions = recipe.virtual ? '' : '<div class="inspector-actions"><button class="secondary" id="editRecipeBottom" type="button">编辑配方</button><button class="danger-btn" id="deleteRecipe" type="button">删除配方</button></div>';
   const imageIds = images.map(item => item.id);
   const selectionTools = `<button class="mini-action" id="selectRecipeImages" type="button">${artworkSelectionMode ? '退出多选' : '多选'}</button>`;
-  inspector.innerHTML = `<div class="recipe-hero">${coverHTML}<div><h2>${escapeHTML(recipe.name)}</h2><div class="chips">${(recipe.tags || []).map(tag => `<span class="chip">${escapeHTML(tag)}</span>`).join('') || '<span class="chip">未添加标签</span>'}</div>${recipeTools}</div></div>${reusable}<div class="recipe-images-head"><b>立图 · ${images.length}</b><div class="tools">${selectionTools}${recipe.virtualKind === 'search' ? '' : '<button class="mini-action" id="importIntoRecipe" type="button">导入图片</button>'}</div></div>${batchBarHTML(imageIds)}<div class="recipe-images${images.length <= 3 ? ' single-row' : ''}${artworkSelectionMode ? ' selection-mode' : ''}">${images.map(item => `<button class="recipe-image${selectedArtworkIds.has(String(item.id)) ? ' selected' : ''}" data-image-id="${item.id}" aria-label="${artworkSelectionMode ? '选择' : '查看'}${escapeHTML(item.title || '图片')}">${selectionMark(item)}<img draggable="false" loading="lazy" decoding="async" src="${artworkUrl(item.blob)}" alt="${escapeHTML(item.title || recipe.name)}">${artworkSelectionMode ? '' : '<span class="recipe-image-more" aria-hidden="true">•••</span>'}</button>`).join('') || '<div class="empty-inline">还没有立图。去创作台生成，或导入外部 PNG。</div>'}</div>${bottomActions}`;
+  inspector.innerHTML = `<div class="recipe-hero">${coverHTML}<div><h2>${escapeHTML(recipe.name)}</h2><div class="chips">${(recipe.tags || []).map(tag => `<span class="chip">${escapeHTML(tag)}</span>`).join('') || '<span class="chip">未添加标签</span>'}</div>${recipeTools}</div></div>${reusable}<div class="recipe-images-head"><b>立图 · ${images.length}</b><div class="tools">${selectionTools}${recipe.virtualKind === 'search' ? '' : '<button class="mini-action" id="importIntoRecipe" type="button">导入图片</button>'}</div></div>${batchBarHTML(imageIds)}<div class="recipe-images${images.length <= 3 ? ' single-row' : ''}${artworkSelectionMode ? ' selection-mode' : ''}">${images.map(item => `<button class="recipe-image${selectedArtworkIds.has(String(item.id)) ? ' selected' : ''}" data-image-id="${item.id}" aria-label="${artworkSelectionMode ? '选择' : '查看'}${escapeHTML(item.title || '图片')}">${selectionMark(item)}<img draggable="false" loading="lazy" decoding="async" data-art-thumb="${item.id}" alt="${escapeHTML(item.title || recipe.name)}">${artworkSelectionMode ? '' : '<span class="recipe-image-more" aria-hidden="true">•••</span>'}</button>`).join('') || '<div class="empty-inline">还没有立图。去创作台生成，或导入外部 PNG。</div>'}</div>${bottomActions}`;
   $('selectRecipeImages').onclick = () => setArtworkSelectionMode(!artworkSelectionMode);
   bindBatchBar(inspector, imageIds);
   inspector.querySelectorAll('[data-recipe-copy]').forEach(button => {
@@ -1440,11 +1467,11 @@ async function deleteRecipe(recipe) {
   toast('配方已删除，图片已解除配方关联');
 }
 
-function inferredArtworkCharacterIds(item = {}) {
+function inferredArtworkCharacterIds(item = {}, people = characters()) {
   // Only legacy records without explicit links use prompt matching. Backup IDs stay exact.
   if (Array.isArray(item.characterIds) || item.characterId) return artworkCharacterIds(item);
   const prompt = String(item.characterPrompt || '');
-  return characters().filter(character => {
+  return people.filter(character => {
     const savedPrompt = characterPrompt(character);
     return savedPrompt && prompt.includes(savedPrompt);
   }).map(character => character.id);
@@ -1471,17 +1498,77 @@ function restoreLibraryResultsHome() {
   if (results && shell && results.parentElement !== shell) shell.appendChild(results);
 }
 
+let libraryPagerObserver;
+function clearLibraryGrid() {
+  libraryPagerObserver?.disconnect();
+  if ($('libraryImageGrid').childElementCount) $('libraryImageGrid').replaceChildren();
+}
+
+function appendLibraryPages(host, records, folderMode) {
+  let offset = 0;
+  const more = document.createElement('button');
+  more.type = 'button';
+  more.className = 'secondary library-more';
+  more.textContent = '加载更多图片';
+  const append = () => {
+    libraryPagerObserver?.unobserve(more);
+    more.remove();
+    const chunk = document.createDocumentFragment();
+    for (const item of records.slice(offset, offset + 40)) {
+      const title = item.title || '未命名镜头';
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'library-image';
+      card.classList.toggle('selected', selectedArtworkIds.has(String(item.id)));
+      card.dataset.libraryImage = item.id;
+      card.setAttribute('aria-label', (artworkSelectionMode ? '选择' : '查看') + title);
+      card.title = title;
+      card.innerHTML = selectionMark(item) + (item.favorite ? '<span class="library-favorite-mark" aria-label="已收藏">' + icon('star') + '</span>' : '') + '<img decoding="async">';
+      const img = card.querySelector('img');
+      img.alt = title;
+      img.dataset.artThumb = item.id;
+      card.onclick = () => artworkSelectionMode ? toggleArtworkSelection(item.id) : openImageDialog(item);
+      if (folderMode) {
+        const wrapper = document.createElement('div');
+        wrapper.className = 'folder-item';
+        const move = quietTool('folder-input', '移动到文件夹');
+        move.dataset.folderMove = item.id;
+        move.onclick = () => openCollectionMove('artworks', item.id);
+        wrapper.append(card, move);
+        chunk.append(wrapper);
+      } else chunk.append(card);
+    }
+    offset += 40;
+    host.append(chunk);
+    if (offset < records.length) {
+      host.append(more);
+      libraryPagerObserver?.observe(more);
+    }
+  };
+  more.onclick = append;
+  if (folderMode && libraryPagerObserver) {
+    host.append(more);
+    libraryPagerObserver.observe(more);
+  } else append();
+}
+
 function renderImageLibrary() {
+  if (!$('view-library').classList.contains('active')) return;
+  clearLibraryGrid();
+  if (typeof IntersectionObserver !== 'undefined') {
+    libraryPagerObserver = new IntersectionObserver(entries => {
+      for (const { target, isIntersecting } of entries) if (isIntersecting && target.isConnected) target.click();
+    }, { rootMargin: '200px' });
+  }
   const filterList = $('libraryFilterList');
   const imageGrid = $('libraryImageGrid');
   if (!filterList || !imageGrid) return;
   restoreLibraryResultsHome();
-  libraryUrls.forEach(URL.revokeObjectURL);
-  libraryUrls = [];
   const query = $('librarySearch').value.trim().toLowerCase();
-  renderGalleryFacets(filterList);
-  let images = artworksCache.filter(matchesGalleryFacets).filter(item => !query || [
-    artworkSearchText(item), ...artworkCharacterNames(item)
+  const characterFacets = galleryCharacterIndex(artworksCache, characters());
+  renderGalleryFacets(filterList, characterFacets);
+  let images = artworksCache.filter(item => matchesGalleryFacets(item, characterFacets.get(item))).filter(item => !query || [
+    artworkSearchText(item), ...characterFacets.get(item).map(([, name]) => name), ...(item.characterNames || []), item.characterName
   ].join(' ').toLowerCase().includes(query));
   if ($('librarySort').value === 'oldest') images = [...images].sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
   else images = [...images].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
@@ -1492,16 +1579,12 @@ function renderImageLibrary() {
   $('libraryBatchBar').innerHTML = batchBarHTML(images.map(item => item.id));
   bindBatchBar($('libraryBatchBar'), images.map(item => item.id));
   imageGrid.classList.toggle('single-row', images.length > 0 && images.length <= 3);
-  imageGrid.innerHTML = images.length ? images.map(item => {
-    const url = URL.createObjectURL(item.blob);
-    libraryUrls.push(url);
-    const title = item.title || '未命名镜头';
-    const favoriteMark = item.favorite ? `<span class="library-favorite-mark" aria-label="已收藏">${icon('star')}</span>` : '';
-    return `<button class="library-image${selectedArtworkIds.has(String(item.id)) ? ' selected' : ''}" data-library-image="${item.id}" type="button" aria-label="${artworkSelectionMode ? '选择' : '查看'}${escapeHTML(title)}" title="${escapeHTML(title)}">${selectionMark(item)}${favoriteMark}<img loading="lazy" decoding="async" src="${url}" alt="${escapeHTML(title)}"></button>`;
-  }).join('') : '<div class="empty"><div><b>没有符合条件的图片</b><span>可以取消筛选条件，或换个关键词搜索。</span></div></div>';
-  if (typeof groupRenderedLibrary === 'function') groupRenderedLibrary('artworks', images, imageGrid, '.library-image');
+  if (!orderedCollections('artworks').length) {
+    imageGrid.classList.remove('folder-mode');
+    if (images.length) appendLibraryPages(imageGrid, images, false);
+    else imageGrid.innerHTML = '<div class="empty"><div><b>没有符合条件的图片</b><span>可以取消筛选条件，或换个关键词搜索。</span></div></div>';
+  } else groupRenderedLibrary('artworks', images, imageGrid, '.library-image');
   imageGrid.classList.toggle('selection-mode', artworkSelectionMode);
-  imageGrid.querySelectorAll('[data-library-image]').forEach(button => button.onclick = () => artworkSelectionMode ? toggleArtworkSelection(button.dataset.libraryImage) : openImageDialog(artworksCache.find(item => item.id === Number(button.dataset.libraryImage))));
   const results = $('libraryResults');
   results.hidden = false;
   restoreLibraryResultsHome();
@@ -1563,8 +1646,27 @@ async function showReturnedImageValues(item) {
   }
 }
 
-function openImageDialog(item) {
+let imageOpenRequest = 0;
+async function openImageDialog(item) {
   if (!item) return;
+  const request = ++imageOpenRequest;
+  const dialog = $('imageDialog');
+  if (!item.blob) {
+    dialog.setAttribute('aria-busy', 'true');
+    $('imageDialogTitle').textContent = item.title || '图片记录';
+    $('imageDialogOrder').textContent = '';
+    $('imageDialogMeta').textContent = '正在读取原图…';
+    showDialog(dialog.id);
+    try {
+      item = await dbGet('artworks', item.id);
+      if (!item?.blob) throw new Error('图片已被删除');
+    } catch (error) {
+      if (request === imageOpenRequest && dialog.open) { closeDialog(dialog.id); toast(error.message); }
+      return;
+    }
+    if (request !== imageOpenRequest || !dialog.open) return;
+  }
+  dialog.removeAttribute('aria-busy');
   currentImage = item;
   const recipe = recipesCache.find(value => value.id === item.recipeId);
   $('imageDialogTitle').textContent = item.title || '图片记录';
@@ -1750,7 +1852,9 @@ async function batchDownloadArtworkJpegs() {
   try {
     toast(`正在准备 ${items.length} 张 JPG 分享图`);
     for (const item of items) {
-      const jpeg = await reencodeImageAsJpeg(item.blob);
+      const original = await dbGet('artworks', item.id);
+      if (!original?.blob) throw new Error('所选图片已被删除');
+      const jpeg = await reencodeImageAsJpeg(original.blob);
       triggerBlobDownload(jpeg, `NAI_${item.id}_${safeFilenamePart(item.model)}_分享版.jpg`);
       count++;
     }
@@ -1966,7 +2070,6 @@ function renderWords() {
   resetWordGalleryInspector();
   $('wordGalleryLayout').classList.toggle('gallery-layout', gallery);
   if (!gallery) {
-    releaseWordGalleryUrls();
     wordGalleryArtworks = null;
     wordGallerySourceIndex = null;
     wordGalleryImages.clear();
