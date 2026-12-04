@@ -1526,7 +1526,7 @@ function appendLibraryPages(host, records, folderMode) {
       card.innerHTML = selectionMark(item) + (item.favorite ? '<span class="library-favorite-mark" aria-label="已收藏">' + icon('star') + '</span>' : '') + '<img decoding="async">';
       const img = card.querySelector('img');
       img.alt = title;
-      img.dataset.artThumb = item.id;
+      img.dataset.artOriginal = item.id;
       card.onclick = () => artworkSelectionMode ? toggleArtworkSelection(item.id) : openImageDialog(item);
       if (folderMode) {
         const wrapper = document.createElement('div');
