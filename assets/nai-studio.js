@@ -510,7 +510,13 @@ function updateModelUI() {
   $('transparentBg').disabled = !isV5;
 }
 
+let libraryScroll = { page: 0, app: 0 };
 function switchView(name) {
+  const leavingLibrary = $('view-library').classList.contains('active');
+  if (name === 'library' && leavingLibrary) return;
+  const app = document.querySelector('.app');
+  if (leavingLibrary) libraryScroll = { page: window.scrollY, app: app.scrollTop };
+  const resumeLibrary = name === 'library' && $('libraryImageGrid').childElementCount > 0;
   imageOpenRequest++;
   document.querySelectorAll('.view').forEach(view => view.classList.toggle('active', view.id === `view-${name}`));
   document.querySelectorAll('[data-view]').forEach(button => {
@@ -521,12 +527,11 @@ function switchView(name) {
   });
   $('topViewName').textContent = { create: '创作台', gallery: '配方档案', library: '图库', characters: '人物库', words: '散词库' }[name];
   if (name === 'gallery') renderRecipes();
-  if (name === 'library') renderImageLibrary();
-  else clearLibraryGrid();
+  if (name === 'library' && !resumeLibrary) renderImageLibrary();
   if (name === 'characters') renderCharacters();
   if (name === 'words') renderWords();
-  if (matchMedia('(max-width:760px), (max-width:1100px) and (pointer:coarse)').matches) window.scrollTo({top:0,behavior:'instant'});
-  else { document.querySelector('.app').scrollTo?.({ top: 0, behavior: 'smooth' }); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+  app.scrollTo({ top: resumeLibrary ? libraryScroll.app : 0, behavior: 'instant' });
+  window.scrollTo({ top: resumeLibrary ? libraryScroll.page : 0, behavior: 'instant' });
 }
 
 document.querySelectorAll('[data-view]').forEach(button => button.addEventListener('click', () => switchView(button.dataset.view)));
@@ -1553,10 +1558,11 @@ function appendLibraryPages(host, records, folderMode) {
 }
 
 function renderImageLibrary() {
-  if (!$('view-library').classList.contains('active')) return;
   clearLibraryGrid();
+  if (!$('view-library').classList.contains('active')) return;
   if (typeof IntersectionObserver !== 'undefined') {
     libraryPagerObserver = new IntersectionObserver(entries => {
+      if (!$('view-library').classList.contains('active')) return;
       for (const { target, isIntersecting } of entries) if (isIntersecting && target.isConnected) target.click();
     }, { rootMargin: '200px' });
   }

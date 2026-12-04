@@ -253,6 +253,13 @@ button{
   display:none}
 .view.active{
   display:block}
+@media (prefers-reduced-motion:no-preference){
+  html[data-stage="ready"] .view.active{animation:view-appear 140ms ease-out}
+}
+@keyframes view-appear{
+  from{opacity:.72}
+  to{opacity:1}
+}
 .page-head{
   display:flex;
   justify-content:space-between;

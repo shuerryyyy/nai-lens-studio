@@ -2,6 +2,7 @@
 (() => {
   const cache = new Map(), pending = new Map(), queue = new Map();
   const requested = new WeakMap();
+  const releaseTimers = new WeakMap();
   let active = 0, cachedLength = 0;
 
   async function thumbnail(id, width, height) {
@@ -98,6 +99,8 @@
     drain();
   });
   function release(img) {
+    clearTimeout(releaseTimers.get(img));
+    releaseTimers.delete(img);
     resize?.unobserve(img);
     queue.delete(img);
     requested.delete(img);
@@ -107,8 +110,13 @@
   const observer = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(entries => {
     for (const { target, isIntersecting } of entries) {
       if (isIntersecting && target.isConnected) {
+        clearTimeout(releaseTimers.get(target));
+        releaseTimers.delete(target);
         enqueue(target);
         if (target.hasAttribute('data-art-thumb')) resize?.observe(target);
+      } else if (target.isConnected && target.hasAttribute('data-art-original') &&
+          target.hasAttribute('src') && !$('view-library').classList.contains('active')) {
+        if (!releaseTimers.has(target)) releaseTimers.set(target, setTimeout(() => release(target), 60000));
       } else release(target);
     }
     drain();
