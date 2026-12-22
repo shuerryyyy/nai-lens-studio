@@ -63,10 +63,13 @@ function openDB() {
   });
 }
 
-function storeRequest(storeName, mode, operation) {
+function storeRequest(storeName, mode, operation, signal) {
   return new Promise((resolve, reject) => {
     const transaction = db.transaction(storeName, mode);
     const request = operation(transaction.objectStore(storeName));
+    if (signal && mode === 'readonly') signal.addEventListener('abort', () => {
+      if (request.readyState === 'pending') transaction.abort();
+    }, { once: true });
     transaction.oncomplete = () => resolve(request.result);
     transaction.onabort = () => reject(transaction.error || new Error('数据库写入已撤销，请检查存储空间'));
     transaction.onerror = () => reject(transaction.error || request.error);
@@ -106,7 +109,7 @@ const dbPut = (store, value) => withArtworkStorage(async () => {
 });
 const dbDelete = (store, id) => storeRequest(store, 'readwrite', objectStore => objectStore.delete(id));
 const dbClear = store => storeRequest(store, 'readwrite', objectStore => objectStore.clear());
-const dbGet = (store, id) => storeRequest(store, 'readonly', objectStore => objectStore.get(id)).then(record => store === 'artworks' ? artworkFromStorage(record) : record);
+const dbGet = (store, id, signal) => storeRequest(store, 'readonly', objectStore => objectStore.get(id), signal).then(record => store === 'artworks' ? artworkFromStorage(record) : record);
 const dbAll = store => storeRequest(store, 'readonly', objectStore => objectStore.getAll()).then(records => store === 'artworks' ? records.map(artworkFromStorage) : records);
 
 function writeGallery(operation) {
@@ -200,16 +203,17 @@ function changeGalleryArtworks(ids, change, { remove = false, targetRecipeId, to
 }
 
 function deleteGalleryRecipe(recipeId) {
+  const ids = new Set(Array.isArray(recipeId) ? recipeId : [recipeId]);
   return withArtworkStorage(async () => {
     const fallbackBlobs = storeArtworkAsBytes
-      ? await legacyArtworkBytes((await backupArtworkMetadata()).filter(item => item.recipeId === recipeId).map(item => item.id))
+      ? await legacyArtworkBytes((await backupArtworkMetadata()).filter(item => ids.has(item.recipeId)).map(item => item.id))
       : null;
     return writeGallery((artworks, recipes, onResult) => {
-      recipes.delete(recipeId);
+      for (const id of ids) recipes.delete(id);
       onResult(artworks.openCursor(), cursor => {
         if (!cursor) return;
         const artwork = cursor.value;
-        if (artwork.recipeId === recipeId) {
+        if (ids.has(artwork.recipeId)) {
           const blob = artwork.blob instanceof Blob ? fallbackBlobs?.get(artwork.id) || artwork.blob : artwork.blob;
           cursor.update({ ...artwork, blob, recipeId: '', category: '未分类', updatedAt: Date.now() });
         }

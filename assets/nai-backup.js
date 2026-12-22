@@ -49,7 +49,10 @@ function artworkCharacterIds(item = {}) {
 const BACKUP_DATA_TYPES = ['artworks', 'recipes', 'characters', 'words', 'vibes'];
 const BACKUP_TYPE_LABELS = { artworks: '图库', recipes: '配方', characters: '人物', words: '散词', vibes: 'Vibe' };
 
+let workspaceExport = null, exportChoice = null, importChoice = null, importOriginal = null, summaryRevision = 0;
+
 function selectedBackupTypes() {
+  if (document.querySelector('[name=backupScope][value=custom]')?.checked) return new Set(BACKUP_DATA_TYPES.filter(type => exportChoice?.ids[type].size));
   return new Set([...document.querySelectorAll('[name="backupDataType"]:checked')].map(input => input.value));
 }
 
@@ -62,6 +65,9 @@ async function backupSelection(scope = 'all', startDate = '', endDate = '', sele
   const allCharacters = types.has('characters') ? characters() : [];
   const allVibes = types.has('vibes') ? await dbAll('vibes') : [];
   const collections = (await dbAll('collections')).filter(item => types.has(item.libraryType));
+  if (scope === 'custom') {
+    return restrictBackup({ artworks: allArtworks, recipes: allRecipes, words: allWords, characters: allCharacters, vibes: allVibes, collections }, exportChoice.ids);
+  }
   if (scope !== 'range') {
     return {
       artworks: types.has('artworks') ? allArtworks : [],
@@ -97,21 +103,34 @@ async function updateBackupSummary() {
   if (backupExportBusy || pendingBackupExport) return;
   const scope = document.querySelector('[name="backupScope"]:checked')?.value || 'all';
   const types = selectedBackupTypes();
+  const revision = ++summaryRevision;
+  $('backupTypeTitle').closest('section').hidden = scope === 'custom';
+  $('pickExport').setAttribute('aria-pressed', String(scope === 'custom'));
   $('backupRange').hidden = scope !== 'range';
   $('backupStartDate').required = scope === 'range';
   $('backupEndDate').required = scope === 'range';
   $('backupSubmitBtn').disabled = !types.size;
   $('backupSummary').classList.toggle('is-warning', !types.size);
   try {
+    if (scope === 'custom' && exportChoice) {
+      const ids = exportChoice.ids;
+      $('backupSummary').textContent = BACKUP_DATA_TYPES.filter(type => ids[type].size)
+        .map(type => BACKUP_TYPE_LABELS[type] + ' ' + ids[type].size).join(' · ');
+      return;
+    }
     const selected = await backupSelection(scope, $('backupStartDate').value, $('backupEndDate').value, types, true);
-    if (backupExportBusy || pendingBackupExport) return;
+    if (revision !== summaryRevision || backupExportBusy || pendingBackupExport) return;
     $('backupSummary').textContent = `将备份 ${selected.artworks.length} 张图片、${selected.recipes.length} 份配方、${selected.characters.length} 个人物、${selected.words.length} 个词条和 ${selected.vibes.length} 份 Vibe 素材/组合`;
   } catch (error) {
+    if (revision !== summaryRevision || backupExportBusy || pendingBackupExport) return;
     $('backupSummary').textContent = error.message;
+    $('backupSubmitBtn').disabled = true;
   }
 }
 
 $('exportBtn').onclick = () => {
+  if (document.querySelector('[name=backupScope][value=custom]').checked) document.querySelector('[name=backupScope][value=all]').checked = true;
+  exportChoice = null;
   const today = localDateString();
   if (!$('backupStartDate').value) $('backupStartDate').value = today;
   if (!$('backupEndDate').value) $('backupEndDate').value = today;
@@ -503,6 +522,7 @@ async function restoreBackupData(data, restoreRecipeLinks = false) {
 
 function showRestorePreview(data, plan) {
   pendingBackupImport = data;
+  $('pickImport').textContent = importChoice ? '修改自选内容' : '自选导入';
   $('restoreRecipeLinks').checked = false;
   $('restoreRecipeLinksOption').hidden = !plan.stats.artworkRecipeLinkCount;
   $('restoreRecipeLinksLabel').textContent = `按备份恢复 ${plan.stats.artworkRecipeLinkCount} 张已有图片的配方归属（会移动图片）`;
@@ -518,11 +538,12 @@ function showRestorePreview(data, plan) {
 
 $('cancelRestorePreview').onclick = () => { pendingBackupImport = null; closeDialog('restorePreviewDialog'); };
 $('restorePreviewDialog').addEventListener('close', () => {
-  if (!$('restorePreviewDialog').open) pendingBackupImport = null;
+  if (!$('restorePreviewDialog').open) pendingBackupImport = importOriginal = importChoice = null;
 });
 $('confirmRestorePreview').onclick = async () => {
   if (!pendingBackupImport) return;
   const button = $('confirmRestorePreview');
+  $('pickImport').disabled = true;
   button.disabled = true;
   try {
     // Recompute against current data: another tab may have edited records while
@@ -534,7 +555,7 @@ $('confirmRestorePreview').onclick = async () => {
     pendingBackupImport = null;
   } catch (error) {
     toast(`恢复失败：${error.message}`);
-  } finally { button.disabled = false; }
+  } finally { button.disabled = $('pickImport').disabled = false; }
 };
 
 $('importFile').onchange = async event => {
@@ -543,8 +564,391 @@ $('importFile').onchange = async event => {
   try {
     const data = JSON.parse(await file.text());
     toast('正在核对重复内容与图片……');
-    showRestorePreview(data, await analyzeBackupImport(data));
+    const plan = await analyzeBackupImport(data);
+    importOriginal = null;
+    importChoice = null;
+    showRestorePreview(data, plan);
   } catch (error) {
     toast(`恢复失败：${error.message}`);
   } finally { event.target.value = ''; }
 };
+
+// Custom transfers keep the user's explicit choices separate from shared image links.
+function restrictBackup(source, ids) {
+  const selected = {}, folders = new Set();
+  for (const type of BACKUP_DATA_TYPES) {
+    selected[type] = source[type].filter(item => ids[type].has(String(item.id)));
+    if (selected[type].length !== ids[type].size) throw new Error('所选资料已变化，请重新选择');
+    for (const item of selected[type]) if (item.folderId) folders.add(type + ':' + item.folderId);
+  }
+  selected.collections = source.collections.filter(item => folders.has(item.libraryType + ':' + item.id));
+  return selected;
+}
+
+function restrictArtworkLinks(image, ids) {
+  if (!ids.recipes.has(String(image.recipeId))) image.recipeId = '';
+  const people = artworkCharacterIds(image);
+  if (Array.isArray(image.characterNames) && image.characterNames.length === people.length) {
+    image.characterNames = image.characterNames.filter((_, i) => ids.characters.has(people[i]));
+    image.characterName = image.characterNames[0] || '';
+  }
+  image.characterIds = people.filter(id => ids.characters.has(id));
+  image.characterId = image.characterIds[0] || '';
+  if (!ids.words.has(String(image.sceneWordId))) delete image.sceneWordId;
+  if (Array.isArray(image.exampleWordIds)) image.exampleWordIds = image.exampleWordIds.filter(id => ids.words.has(String(id)));
+  if (Array.isArray(image.wordSources)) image.wordSources = image.wordSources.filter(source => source && ids.words.has(String(source.wordId)));
+  if (Array.isArray(image.vibes)) image.vibes = image.vibes.filter(ref => ids.vibes.has(String(ref.id)));
+}
+
+// Trim only the transfer copies, after persisting the original transfer identities.
+function trimBackupLinks(selected, ids) {
+  selected.artworks = selected.artworks.map(item => {
+    const image = { ...item };
+    restrictArtworkLinks(image, ids);
+    return image;
+  });
+  selected.recipes = selected.recipes.map(item => {
+    const recipe = { ...item };
+    if (!ids.artworks.has(String(item.coverArtworkId))) recipe.coverArtworkId = null;
+    if (Array.isArray(item.defaultParams?.vibes)) {
+      recipe.defaultParams = { ...item.defaultParams, vibes: item.defaultParams.vibes.filter(ref => ids.vibes.has(String(ref.id))) };
+    }
+    return recipe;
+  });
+}
+
+function backupImageLinks(source) {
+  const recipes = new Map(), characters = new Map(), vibes = new Map();
+  const add = (map, id, image) => {
+    if (!id) return;
+    const key = String(id);
+    if (!map.has(key)) map.set(key, []);
+    map.get(key).push(image);
+  };
+  for (const [image, entries] of galleryCharacterIndex(source.artworks, source.characters)) {
+    add(recipes, image.recipeId, image);
+    const people = new Set(artworkCharacterIds(image));
+    for (const [key] of entries) if (key.startsWith('id:')) people.add(key.slice(3));
+    for (const id of people) add(characters, id, image);
+    for (const ref of Array.isArray(image.vibes) ? image.vibes : []) add(vibes, ref?.id, image);
+  }
+  return { recipes, characters, vibes, words: buildWordGalleryImages(source.artworks, buildWordSourceIndex(source.words)) };
+}
+
+(() => {
+  const dialog = $('backupPicker'), grid = $('pickGrid'), pageSize = 30;
+  const tabs = ['recipes', 'characters', 'words', 'artworks', 'vibes'];
+  let picker = null;
+  function selection({ explicit, excluded, source, links } = picker) {
+    const ids = Object.fromEntries(tabs.map(key => [key, new Set(explicit[key])]));
+    const needed = new Set();
+    for (const bundle of source.vibes) if (bundle.type === 'bundle' && ids.vibes.has(String(bundle.id))) {
+      for (const ref of bundle.items) needed.add(String(ref.id));
+    }
+    for (const asset of source.vibes) if (needed.has(String(asset.id))) ids.vibes.add(String(asset.id));
+    for (const type of Object.keys(links)) for (const id of ids[type]) {
+      for (const image of links[type].get(id) || []) {
+        const key = String(image.id);
+        if (!excluded.has(key)) ids.artworks.add(key);
+      }
+    }
+    return { ids, needed };
+  }
+
+  function setItem(item, checked, state = picker, type = state.type) {
+    const { explicit, excluded } = state, id = String(item.id);
+    if (type === 'artworks') {
+      if (checked) excluded.delete(id);
+      else excluded.add(id);
+    }
+    if (checked) explicit[type].add(id);
+    else explicit[type].delete(id);
+  }
+
+  // Export uses the live library views. Only the import preview needs a separate grid.
+  $('pickExport').onclick = () => {
+    if (workspaceExport || pendingBackupExport || backupExportBusy) return;
+    const source = { artworks: artworksCache, recipes: recipesCache, characters: characters(), words: words(), vibes: vibeCache };
+    const state = { source, links: backupImageLinks(source), explicit: Object.fromEntries(tabs.map(type => [type,new Set()])), excluded: new Set() };
+    const only = $('exportOnly'), dock = $('generationDock'), button = $('generateBtn');
+    const imageSelector = '[data-library-image],[data-image-id]';
+    const priorView = document.querySelector('.view.active').id.slice(5);
+    let { ids, needed } = selection(state);
+    function includes(type, record) {
+      return !only.checked || ids[type].has(String(record.id));
+    }
+    function redraw() {
+      renderRecipes();
+      renderCharacters();
+      renderWords();
+      renderImageLibrary();
+    }
+    function refresh(changedType) {
+      ({ ids, needed } = selection(state));
+      const pictures = ids.artworks.size;
+      const entries = tabs.reduce((sum, key) => sum + ids[key].size, 0) - pictures;
+      $('exportCount').textContent = `已选 ${entries} 项 · ${pictures} 张图`;
+      button.setAttribute('aria-disabled', String(!pictures && !entries));
+      if (only.checked && changedType === 'artworks') {
+        renderImageLibrary();
+        document.querySelectorAll('[data-image-id]').forEach(markImage);
+      } else if (only.checked) redraw();
+      else {
+        document.querySelectorAll('.view .export-check input').forEach(syncCheck);
+        document.querySelectorAll(imageSelector).forEach(markImage);
+      }
+      if ($('vibeDialog').open) $('vibeLibraryList').querySelectorAll('.export-check input').forEach(syncCheck);
+    }
+    function syncCheck(input) {
+      const { type, id } = input.dataset;
+      input.checked = ids[type].has(id);
+      input.disabled = type === 'vibes' && needed.has(id);
+    }
+    function markRecord(node, type, record) {
+      if (!record || record.virtual) return;
+      const label = document.createElement('label');
+      label.className = 'export-check';
+      const input = document.createElement('input');
+      input.type = 'checkbox';
+      input.dataset.type = type;
+      input.dataset.id = String(record.id);
+      input.setAttribute('aria-label', '导出' + (record.name || BACKUP_TYPE_LABELS[type]));
+      syncCheck(input);
+      input.onchange = () => {
+        setItem(record, input.checked, state, type);
+        refresh(type);
+      };
+      label.append(input);
+      node.append(label);
+    }
+    function markImage(node) {
+      const id = node.dataset.libraryImage || node.dataset.imageId;
+      node.setAttribute('aria-pressed', String(ids.artworks.has(id)));
+      if (!node.querySelector('.export-image-check')) {
+        const mark = document.createElement('span');
+        mark.className = 'export-image-check';
+        mark.setAttribute('aria-hidden', 'true');
+        mark.innerHTML = icon('check');
+        node.append(mark);
+      }
+    }
+    function toggleImage(id) {
+      setItem({id}, !ids.artworks.has(String(id)), state, 'artworks');
+      refresh('artworks');
+    }
+    function selectResults() {
+      const type = $('view-library').classList.contains('active') ? 'artworks'
+        : $('view-gallery').classList.contains('active') ? 'recipes' : $('characterPanel').hidden ? 'words' : 'characters';
+      // Include all pages matched by gallery search, even when only the first 40 have mounted.
+      const results = type === 'artworks' ? filteredLibraryImages : Array.from(
+        document.querySelectorAll(`.view.active .export-check input[data-type="${type}"]`), input => input.dataset);
+      if (!results.length) return;
+      const check = results.some(item => !ids[type].has(String(item.id)));
+      for (const item of results) setItem(item, check, state, type);
+      refresh(type);
+    }
+    function download() {
+      if (backupExportBusy || $('backupDialog').open) return;
+      if (!tabs.some(type => ids[type].size)) return toast('请先勾选要导出的内容');
+      exportChoice = { ids };
+      document.querySelector('[name=backupScope][value=custom]').checked = true;
+      updateBackupSummary();
+      showDialog('backupDialog');
+      $('backupForm').requestSubmit();
+    }
+    function finish() {
+      if (!workspaceExport) return;
+      workspaceExport = null;
+      exportChoice = null;
+      document.body.classList.remove('select-export');
+      $('exportTools').hidden = true;
+      $('exportCancel').onclick = $('exportAll').onclick = $('exportVibes').onclick = only.onchange = null;
+      button.removeAttribute('aria-disabled');
+      button.querySelector('use').setAttribute('href','#i-wand');
+      dock.setAttribute('aria-label','生图队列');
+      renderGenerationDock();
+      document.querySelectorAll('.export-check,.export-image-check').forEach(node => node.remove());
+      document.querySelectorAll(imageSelector).forEach(node => node.removeAttribute('aria-pressed'));
+      if (only.checked) { only.checked = false; redraw(); }
+      if (priorView === 'create') switchView('create');
+    }
+    closeDialog('backupDialog');
+    if (artworkSelectionMode) setArtworkSelectionMode(false);
+    for (const type of ['recipes','words']) if (authorSelections[type].active) setAuthorSelectionMode(type,false);
+    workspaceExport = { markRecord, markImage, toggleImage, includes, download, finish };
+    only.checked = false;
+    only.onchange = redraw;
+    $('exportAll').onclick = selectResults;
+    $('exportCancel').onclick = finish;
+    $('exportVibes').hidden = !source.vibes.length;
+    $('exportVibes').onclick = () => { renderVibeLibrary(); showDialog('vibeDialog'); };
+    $('exportTools').hidden = false;
+    document.body.classList.add('select-export');
+    dock.setAttribute('aria-label','导出所选内容');
+    button.querySelector('use').setAttribute('href','#i-download');
+    button.querySelector('span').textContent = '导出所选';
+    button.querySelector('.dock-short').textContent = '导出';
+    if (priorView === 'create') switchView('gallery');
+    renderRecipes();
+    renderWords();
+    renderCharacters();
+    refresh();
+  };
+
+  function updateChecks() {
+    const { type, matches } = picker;
+    const { ids, needed } = selection();
+    const total = tabs.reduce((count, key) => count + ids[key].size, 0);
+    for (const tab of $('pickTabs').children) {
+      const key = tab.dataset.type, n = ids[key].size;
+      tab.textContent = BACKUP_TYPE_LABELS[key] + (n ? ' ' + n : '');
+      tab.setAttribute('aria-pressed', String(type === key));
+    }
+    for (const input of grid.querySelectorAll('input')) {
+      const id = String(matches[input.dataset.index].id);
+      input.checked = ids[type].has(id);
+      input.disabled = type === 'vibes' && needed.has(id);
+    }
+    $('pickAll').disabled = !matches.length;
+    $('pickAll').textContent = matches.length && matches.every(item => ids[type].has(String(item.id))) ? '取消全选' : '全选';
+    $('pickCount').textContent = `已选 ${total - ids.artworks.size} 项 · ${ids.artworks.size} 张图片`;
+    $('pickApply').disabled = !total;
+  }
+
+  function render(reset = false) {
+    const { type, source, links, folders } = picker;
+    const query = $('pickSearch').value.trim().toLowerCase(), kind = $('pickKind').value;
+    const selected = $('pickChecked').checked ? selection().ids[type] : null;
+    $('pickKind').hidden = type !== 'words';
+    const matches = picker.matches = source[type].filter(item => {
+      if (selected && !selected.has(String(item.id))) return false;
+      if (type === 'words' && kind && item.kind !== kind) return false;
+      return !query || [item.name, item.title, item.content, item.fullPrompt, item.tags, item.author, item.category,
+        item.artistPrompt, item.scenePrompt, item.characterPrompt, item.clothingPrompt, item.positivePrompt,
+        item.negativePrompt, item.note, item.sourceUrl, folders.get(item.folderId)].join(' ').toLowerCase().includes(query);
+    });
+    const pages = Math.max(1, Math.ceil(matches.length / pageSize));
+    picker.page = reset ? 0 : Math.min(picker.page, pages - 1);
+    const first = picker.page * pageSize;
+    $('pickPage').textContent = `${picker.page + 1} / ${pages} · ${matches.length} 项`;
+    $('pickPrev').disabled = !first;
+    $('pickNext').disabled = picker.page + 1 >= pages;
+    const cards = document.createDocumentFragment();
+    matches.slice(first, first + pageSize).forEach((item, i) => {
+      const linked = links[type]?.get(String(item.id)) || [];
+      const image = type === 'artworks' ? item : linked.find(pic => String(pic.id) === String(item.coverArtworkId)) || linked[0];
+      const title = item.name || item.title || item.category || item.content || (type === 'artworks' ? '图片 ' + item.id : BACKUP_TYPE_LABELS[type]);
+      const card = document.createElement('label');
+      card.className = 'pick-card';
+      card.innerHTML = '<div class="pick-cover"></div><input type="checkbox"><b></b><small></small>';
+      const input = card.querySelector('input');
+      input.dataset.index = first + i;
+      input.setAttribute('aria-label', title);
+      card.querySelector('b').textContent = title;
+      card.title = title;
+      card.querySelector('small').textContent = type === 'artworks' ? (Number.isFinite(new Date(item.createdAt).getTime()) ? localDateString(item.createdAt) : '') :
+        (type === 'words' ? kindName(item.kind) + ' · ' : '') + linked.length + ' 张';
+      const cover = card.firstChild;
+      const preview = type === 'vibes' ? item.thumbnail || item.image : image?.blob;
+      if (preview && typeof preview === "string") {
+        const img = new Image();
+        img.loading = 'lazy';
+        img.decoding = 'async';
+        img.alt = '';
+        img.src = /^data:image\/(png|jpeg|webp);base64,/i.test(preview) ? preview : 'data:image/png;base64,' + preview;
+        cover.append(img);
+      } else cover.textContent = String(item.content || item.fullPrompt || item.artistPrompt || title).slice(0, 90);
+      cards.append(card);
+    });
+    grid.replaceChildren(cards);
+    if (!matches.length) grid.textContent = '暂无匹配内容';
+    $('pickPage').parentElement.hidden = pages === 1;
+    grid.scrollTop = 0;
+    updateChecks();
+  }
+
+  $('pickImport').onclick = () => {
+    try {
+      if (!importOriginal) {
+        importOriginal = normalizeBackupPayload(pendingBackupImport);
+        importOriginal.vibes = importOriginal.vibeRecords.map(item => ({ ...item, id: item.id ?? makeId() }));
+      }
+      const source = importOriginal, previous = importChoice;
+      for (const type of tabs) source[type].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      const explicit = Object.fromEntries(tabs.map(key => [key, new Set(source[key].map(item => String(item.id)).filter(id => previous?.explicit[key].has(id)))]));
+      picker = { source, explicit, excluded: new Set(previous?.excluded), type: 'recipes',
+        folders: new Map(source.collections.map(item => [item.id, item.name])), links: backupImageLinks(source) };
+      $('pickChecked').checked = false;
+      $('pickSearch').value = '';
+      $('pickKind').replaceChildren(new Option('全部散词', ''), ...WORD_KINDS.filter(kind => source.words.some(item => item.kind === kind)).map(kind => new Option(kindName(kind), kind)));
+      render(true);
+      showDialog('backupPicker');
+    } catch (error) {
+      picker = null;
+      $('restorePreviewDetail').textContent = error.message;
+    }
+  };
+  for (const type of tabs) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.dataset.type = type;
+    button.onclick = () => {
+      picker.type = type;
+      $('pickSearch').value = '';
+      $('pickChecked').checked = false;
+      render(true);
+    };
+    $('pickTabs').append(button);
+  }
+  $('pickSearch').oninput = $('pickKind').onchange = $('pickChecked').onchange = () => render(true);
+  $('pickPrev').onclick = () => { picker.page--; render(); };
+  $('pickNext').onclick = () => { picker.page++; render(); };
+  grid.onchange = event => {
+    const input = event.target;
+    setItem(picker.matches[input.dataset.index], input.checked);
+    if ($('pickChecked').checked) {
+      const top = grid.scrollTop;
+      render();
+      grid.scrollTop = top;
+    } else updateChecks();
+  };
+  $('pickAll').onclick = () => {
+    const { type, matches } = picker;
+    const { ids } = selection();
+    const check = !matches.every(item => ids[type].has(String(item.id)));
+    for (const item of matches) setItem(item, check);
+    if ($('pickChecked').checked) render(true);
+    else updateChecks();
+  };
+  $('pickApply').onclick = async () => {
+    const current = picker;
+    const choice = { ids: selection().ids, explicit: picker.explicit, excluded: picker.excluded };
+    $('pickApply').disabled = true;
+    try {
+      const selected = restrictBackup(picker.source, choice.ids);
+      trimBackupLinks(selected, choice.ids);
+      const { vibes, ...libraries } = selected;
+      const data = { ...libraries, vibeRecords: vibes, backupSet: importOriginal.backupSet };
+      $('pickCount').textContent = '正在核对所选资料…';
+      dialog.querySelector('.pick-tools').inert = grid.inert = $('pickTabs').inert = true;
+      const plan = await analyzeBackupImport(data);
+      if (current !== picker || !dialog.open) return;
+      importChoice = choice;
+      showRestorePreview(data, plan);
+      closeDialog('backupPicker');
+    } catch (error) {
+      if (current === picker) {
+        updateChecks();
+        $('pickCount').textContent = error.message;
+      }
+    } finally {
+      if (current === picker) dialog.querySelector('.pick-tools').inert = grid.inert = $('pickTabs').inert = false;
+    }
+  };
+  dialog.addEventListener('close', () => {
+    if (dialog.open) return;
+    picker = null;
+    dialog.querySelector('.pick-tools').inert = grid.inert = $('pickTabs').inert = false;
+    grid.replaceChildren();
+  });
+})();

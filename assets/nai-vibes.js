@@ -27,22 +27,25 @@ function vibeRequestFields(meta) {
     reference_strength_multiple: meta.vibes.map(item => item.strength)
   };
 }
-function vibeEndpoint() {
-  const url = new URL($('endpoint').value.trim());
+function vibeConnection() {
+  return { mode: $('apiMode').value, endpoint: $('endpoint').value.trim(), encodeEndpoint: $('vibeEncodeEndpoint').value.trim(), proxySupported: $('vibeProxySupported').checked };
+}
+function vibeEndpoint(config = vibeConnection()) {
+  const url = new URL(config.endpoint);
   if (!['https:','http:'].includes(url.protocol)) throw new Error('Vibe 接口必须是 HTTP/HTTPS 地址');
-  if ($('apiMode').value === 'official' || /\/ai\/generate-image\/?$/.test(url.pathname)) {
+  if (config.mode === 'official' || /\/ai\/generate-image\/?$/.test(url.pathname)) {
     url.pathname = url.pathname.replace(/\/ai\/generate-image\/?$/, '/ai/encode-vibe');
     if (!/\/ai\/encode-vibe$/.test(url.pathname)) throw new Error('请使用官方格式的 /ai/generate-image 接口');
     return url.href;
   }
-  const explicit = $('vibeEncodeEndpoint').value.trim();
+  const explicit = config.encodeEndpoint;
   if (!safeHttpUrl(explicit)) throw new Error('这个兼容站点需要在 Vibe 设置中填写编码接口，或导入已编码的 Vibe 文件');
   return explicit;
 }
-async function prepareVibes(meta, signal, token = $('token').value.trim()) {
+async function prepareVibes(meta, signal, token = $('token').value.trim(), config = vibeConnection()) {
   if (!meta.vibes?.length) return;
   if (!vibeSupported(meta.model)) throw new Error('当前模型不支持 Vibe');
-  if ($('apiMode').value === 'proxy' && !/\/ai\/generate-image\/?$/.test(new URL($('endpoint').value.trim()).pathname) && !$('vibeProxySupported').checked) {
+  if (config.mode === 'proxy' && !/\/ai\/generate-image\/?$/.test(new URL(config.endpoint).pathname) && !config.proxySupported) {
     throw new Error('请先确认第三方站点支持 Vibe 参数；在 Vibe 设置中勾选后才能发送');
   }
   const missing = meta.vibes.filter(item => !vibeEncoding(vibeCache.find(asset => asset.id === item.id), meta.model, item.information) && meta.model !== 'nai-diffusion-3');
@@ -54,7 +57,7 @@ async function prepareVibes(meta, signal, token = $('token').value.trim()) {
     if (!asset) throw new Error('有 Vibe 素材已删除，请重新从库选择');
     if ((meta.model === 'nai-diffusion-3' || !vibeEncoding(asset,meta.model,item.information)) && !asset.image) throw new Error(`“${asset.name}”没有此模型/提取量的编码，也没有原图；请使用已有提取量或重新导入原图`);
   }
-  const encodeUrl = missing.length ? vibeEndpoint() : '';
+  const encodeUrl = missing.length ? vibeEndpoint(config) : '';
   for (const item of meta.vibes) {
     if (signal?.aborted) throw new DOMException('已停止等待','AbortError');
     const asset = vibeCache.find(record => record.id === item.id);
@@ -211,6 +214,7 @@ function renderVibeLibrary() {
   const query=$('vibeSearch').value.trim().toLowerCase();
   const list=vibeCache.filter(item=>!query||searchableText(item.name,item.tags).includes(query)).sort((a,b)=>Number(b.favorite)-Number(a.favorite));
   $('vibeLibraryList').innerHTML=list.map(record=>`<section class="vibe-library-row"><div class="vibe-pick">${record.type==='asset'?`<input aria-label="选择 ${escapeHTML(record.name)}" type="checkbox" data-vibe-pick="${escapeHTML(record.id)}" ${vibeSelection.some(item=>item.id===record.id)?'checked':''}>`:''}${record.thumbnail?`<img class="vibe-thumb" src="${escapeHTML(record.thumbnail)}" alt="">`:''}<div><b>${escapeHTML(record.name)}</b><small>${record.type==='bundle'?`组合 · ${record.items.length} 份参考`:`素材 · ${(record.tags||[]).map(escapeHTML).join(' / ')||'无标签'}`}</small></div></div><div class="vibe-actions">${record.type==='bundle'?`<button class="secondary" data-vibe-mix="${escapeHTML(record.id)}">使用组合</button>`:`<button class="secondary" data-vibe-favorite="${escapeHTML(record.id)}">${record.favorite?'取消收藏':'收藏'}</button>`}<button class="secondary" data-vibe-edit="${escapeHTML(record.id)}">改名/标签</button><button class="secondary" data-vibe-export="${escapeHTML(record.id)}">导出</button><button class="danger-btn" data-vibe-delete="${escapeHTML(record.id)}">删除</button></div></section>`).join('')||'<p class="vibe-note">还没有匹配的素材。先上传参考图或导入 Vibe 文件。</p>';
+  if (workspaceExport) $('vibeLibraryList').querySelectorAll('.vibe-library-row').forEach((row,i) => workspaceExport.markRecord(row,'vibes',list[i]));
   $('vibeLibraryList').querySelectorAll('[data-vibe-pick]').forEach(input=>input.onchange=()=>{if(input.checked){if(vibeSelection.length>=16){input.checked=false;toast('最多选择 16 份 Vibe');return;}const asset=vibeCache.find(item=>item.id===input.dataset.vibePick),encoded=asset.encodings.find(item=>item.model===$('model').value);vibeSelection.push({id:asset.id,strength:.6,information:encoded?.information??1,enabled:true});}else vibeSelection=vibeSelection.filter(item=>item.id!==input.dataset.vibePick);saveVibeSelection();renderVibePanel();});
   for(const action of ['mix','favorite','edit','export','delete'])$('vibeLibraryList').querySelectorAll(`[data-vibe-${action}]`).forEach(button=>button.onclick=async()=>{try{
     const record=vibeCache.find(item=>item.id===button.getAttribute(`data-vibe-${action}`));if(!record)return;
@@ -229,8 +233,9 @@ function exportVibeRecords(record = null) {
 }
 async function initVibes() {
   const panel=document.createElement('section');panel.className='vibe-panel';panel.innerHTML='<div class="field-top"><label>Vibe 参考</label><span class="field-note">可多选与叠加</span></div><div class="vibe-tools"><button class="secondary" id="openVibeLibrary" type="button">从 Vibe 库选择</button><button class="secondary" id="uploadVibeImage" type="button">上传参考图</button><button class="secondary" id="normalizeVibes" type="button">归一化强度</button><button class="secondary" id="saveVibeMix" type="button">保存组合</button><span id="vibeSupportNote" class="vibe-note"></span></div><div class="vibe-list" id="vibeSelection"></div><details class="advanced"><summary>第三方 Vibe 连接设置</summary><label class="check"><input id="vibeProxySupported" type="checkbox">我已确认此站点支持官方 Vibe 参考数组</label><label for="vibeEncodeEndpoint">Vibe 编码接口（需要编码新图片时填写）</label><input id="vibeEncodeEndpoint" type="url" placeholder="https://你的站点/ai/encode-vibe"><p class="vibe-note">此地址会接收当前 Token 和参考图，请使用同一可信服务商。原生 /ai/generate-image 接口自动使用同路径的编码接口。</p></details><input id="vibeImageFile" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden>';
-  document.querySelector('.prompt-sheet .actions').before(panel);
-  const dialog=document.createElement('dialog');dialog.id='vibeDialog';dialog.className='dialog';dialog.innerHTML='<div class="dialog-inner"><div class="dialog-head"><div><h2>Vibe 素材与组合</h2><p>素材保存在当前浏览器，建议定期导出备份。</p></div><button class="icon-btn" id="closeVibeLibrary" aria-label="关闭">×</button></div><input id="vibeSearch" aria-label="搜索 Vibe" placeholder="搜索名称或标签"><div class="vibe-tools" style="margin-top:12px"><button class="secondary" id="importVibeFile">导入 Vibe / 备份</button><button class="secondary" id="exportVibeLibrary">导出全部</button></div><p class="vibe-note">支持镜头台 Vibe JSON、.naiv4vibe 和 .naiv4vibeBundle。只有编码的素材不能任意改变模型或信息提取量。</p><div id="vibeLibraryMessage" class="vibe-error" role="status"></div><div id="vibeLibraryList"></div><input id="vibeImportFile" type="file" accept=".json,.naiv4vibe,.naiv4vibebundle" hidden></div>';
+  panel.hidden = !$('enableVibe').checked;
+  document.querySelector('.prompt-sheet').append(panel);
+  const dialog=document.createElement('dialog');dialog.id='vibeDialog';dialog.className='dialog';dialog.innerHTML='<div class="dialog-inner"><div class="dialog-head"><div><h2>Vibe 素材与组合</h2><p>素材保存在当前浏览器，建议定期导出备份。</p></div><button class="icon-btn" id="closeVibeLibrary" aria-label="关闭">×</button></div><input id="vibeSearch" aria-label="搜索 Vibe"><div class="vibe-tools" style="margin-top:12px"><button class="secondary" id="importVibeFile">导入 Vibe / 备份</button><button class="secondary" id="exportVibeLibrary">导出全部</button></div><p class="vibe-note">支持镜头台 Vibe JSON、.naiv4vibe 和 .naiv4vibeBundle。只有编码的素材不能任意改变模型或信息提取量。</p><div id="vibeLibraryMessage" class="vibe-error" role="status"></div><div id="vibeLibraryList"></div><input id="vibeImportFile" type="file" accept=".json,.naiv4vibe,.naiv4vibebundle" hidden></div>';
   document.body.append(dialog);dialog.addEventListener('click',event=>{if(event.target===dialog)dialog.close();});
   try{vibeSelection=cleanVibeSelection(JSON.parse(localStorage.getItem(VIBE_SELECTION_KEY)||'[]'));}catch{vibeSelection=[];}
   $('openVibeLibrary').onclick=()=>{renderVibeLibrary();showDialog('vibeDialog');};$('closeVibeLibrary').onclick=()=>closeDialog('vibeDialog');$('vibeSearch').oninput=renderVibeLibrary;

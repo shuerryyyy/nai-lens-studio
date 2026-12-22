@@ -350,8 +350,10 @@ function groupRenderedLibrary(type, list, host, selector) {
   if (type === 'recipes') cancelFolderDrag?.();
   const folders = orderedCollections(type);
   host.classList.toggle('folder-mode', folders.length > 0);
+  if (!folders.length && !workspaceExport) return;
+  const nodes = [...host.querySelectorAll(":scope > " + selector)];
+  if (workspaceExport && type !== 'artworks') nodes.forEach((node, i) => workspaceExport.markRecord(node, type, list[i]));
   if (!folders.length) return;
-  const nodes = [...host.querySelectorAll(`:scope > ${selector}`)];
   const entries = list.map((record, index) => ({ record, node: nodes[index] })).filter(entry => type === 'artworks' || entry.node);
   host.replaceChildren();
   const groups = new Map(folders.map(folder => [folder.id, { folder, entries: [] }]));
@@ -363,7 +365,7 @@ function groupRenderedLibrary(type, list, host, selector) {
     const header = document.createElement('div'); header.className = 'folder-heading';
     const toggle = document.createElement('button'); toggle.type = 'button'; toggle.className = 'folder-toggle';
     toggle.innerHTML = `${icon('chevron-right')}${icon('folder')}<span>${escapeHTML(folder.name)}</span><small>${grouped.length}</small>`;
-    const body = document.createElement('div'); body.className = `folder-items ${type === 'artworks' ? 'library-images' : type === 'recipes' ? 'recipe-grid' : type === 'words' ? (wordLibraryFormat() === 'gallery' ? 'recipe-grid word-gallery' : 'word-list') : 'character-list'}`;
+    const body = document.createElement('div'); body.className = `folder-items ${type === 'artworks' ? 'library-images' : type === 'recipes' ? 'recipe-grid' : type === 'words' ? (wordLibraryFormat() === 'gallery' ? 'recipe-grid word-gallery' : 'word-list') : 'recipe-grid'}`;
     body.id = `folder-${type}-${folder.id || 'unfiled'}`; toggle.setAttribute('aria-controls', body.id);
     const stateKey = `nai_folder_open_${type}_${folder.id || 'unfiled'}`;
     let open = localStorage.getItem(stateKey) !== 'false';
@@ -405,7 +407,7 @@ function groupRenderedLibrary(type, list, host, selector) {
         const move = quietTool('folder-input', '移动到文件夹');
         move.dataset.folderMove = String(record.id);
         move.onclick = () => openCollectionMove(type, record.id);
-        if (type === 'words' || type === 'characters') node.querySelector(type === 'words' ? '.word-actions' : '.character-actions').append(move);
+        if (type === 'words' || type === 'characters') node.querySelector('.word-actions').append(move);
         else {
           const wrapper = document.createElement('div'); wrapper.className = 'folder-item'; wrapper.append(node, move); body.append(wrapper); continue;
         }
@@ -490,6 +492,8 @@ async function initWorkbenchFeatures() {
   }
   const panel = document.querySelector('.vibe-panel');
   const disclosure = document.createElement('details'); disclosure.className = 'vibe-panel vibe-disclosure'; disclosure.id = 'vibeDisclosure';
+  disclosure.hidden = !$('enableVibe').checked;
+  $('enableVibe').onchange = () => { disclosure.hidden = !$('enableVibe').checked; };
   disclosure.open = localStorage.getItem('nai_vibe_expanded') === 'true';
   disclosure.innerHTML = '<summary class="advanced-summary"><span>Vibe 参考</span><small id="vibeSummaryCount">未选择</small></summary>';
   panel.firstElementChild.remove();
@@ -501,8 +505,22 @@ async function initWorkbenchFeatures() {
   await refreshCollections(); renderWords(); renderCharacters();
 }
 // UI-only facets: recipe association, descriptive tags and storage folders stay separate.
-const galleryFacets = { recipe: '', character: '', tag: '', model: '', favorite: false };
-let galleryFiltersOpen = false;
+const galleryFacets = { recipe: '', tag: '', model: '', favorite: false };
+$('toggleLibrarySort').onclick = () => {
+  const sort = $('librarySort');
+  sort.value = sort.value === 'oldest' ? 'newest' : 'oldest';
+  sort.dispatchEvent(new Event('change'));
+};
+$('onlyFavorites').onclick = () => {
+  galleryFacets.favorite = !galleryFacets.favorite;
+  renderImageLibrary();
+};
+$('toggleFilters').onclick = () => {
+  const toggle = $('toggleFilters');
+  $('galleryFields').hidden = !$('galleryFields').hidden;
+  toggle.setAttribute('aria-expanded', String(!$('galleryFields').hidden));
+};
+
 function galleryCharacterIndex(images, people) {
   const byId = new Map(people.map(person => [String(person.id), person]));
   const aliases = new Map();
@@ -526,26 +544,43 @@ function galleryCharacterIndex(images, people) {
     return [item, entries.filter(([, name]) => name)];
   }));
 }
-function matchesGalleryFacets(item, characters) {
+function matchesGalleryFacets(item) {
   return (!galleryFacets.recipe || (galleryFacets.recipe === '__none__' ? !item.recipeId : String(item.recipeId) === galleryFacets.recipe))
-    && (!galleryFacets.character || characters.some(([id]) => id === galleryFacets.character))
     && (!galleryFacets.tag || (item.tags || []).includes(galleryFacets.tag))
     && (!galleryFacets.model || item.model === galleryFacets.model)
     && (!galleryFacets.favorite || Boolean(item.favorite));
 }
-function renderGalleryFacets(host, characterFacets) {
+function renderGalleryFacets(host) {
+  const oldest = $('librarySort').value === 'oldest';
+  const sort = $('toggleLibrarySort');
+  sort.innerHTML = icon(oldest ? 'sort-up' : 'sort-down');
+  sort.dataset.flatTooltip = oldest ? '最早图片在前，点击切换为最新' : '最新图片在前，点击切换为最早';
+  sort.setAttribute('aria-label', sort.dataset.flatTooltip);
+  $('onlyFavorites').setAttribute('aria-pressed', String(galleryFacets.favorite));
   const choices = {
     recipe: [['__none__', '未关联配方'], ...recipesCache.map(item => [String(item.id), item.name])],
-    character: [...new Map([...characterFacets.values()].flat())],
     tag: [...new Set(artworksCache.flatMap(item => item.tags || []))].map(name => [name, name]),
     model: [...new Set(artworksCache.map(item => item.model).filter(Boolean))].map(name => [name, shortModel(name)])
   };
-  const labels = { recipe: '配方', character: '人物', tag: '标签', model: '模型', favorite: '仅收藏' };
+  const labels = { recipe: '配方', tag: '标签', model: '模型', favorite: '仅收藏' };
   for (const key of Object.keys(choices)) if (galleryFacets[key] && !choices[key].some(([value]) => value === galleryFacets[key])) galleryFacets[key] = '';
   const active = Object.keys(galleryFacets).filter(key => galleryFacets[key]);
-  host.innerHTML = `<details class="gallery-facets" ${galleryFiltersOpen ? 'open' : ''}><summary>筛选图片${active.length ? ` · ${active.length} 项` : ''}</summary><div class="gallery-facet-fields">${Object.entries(choices).map(([key, values]) => `<label>${labels[key]}<select data-gallery-facet="${key}"><option value="">全部${labels[key]}</option>${values.map(([value, label]) => `<option value="${escapeHTML(value)}" ${galleryFacets[key] === value ? 'selected' : ''}>${escapeHTML(label)}</option>`).join('')}</select></label>`).join('')}<label class="gallery-favorite"><input type="checkbox" data-gallery-facet="favorite" ${galleryFacets.favorite ? 'checked' : ''}>仅收藏</label>${galleryFacets.tag ? '<button type="button" id="removeGalleryTag" class="danger-btn">从所有图片移除此标签</button>' : ''}</div></details><div class="gallery-active-filters" aria-label="当前筛选条件">${active.map(key => { const name = key === 'favorite' ? '仅收藏' : `${labels[key]}：${choices[key].find(([value]) => value === galleryFacets[key])?.[1] || galleryFacets[key]}`; return `<button class="secondary" type="button" data-clear-facet="${key}" aria-label="取消筛选：${escapeHTML(name)}">${escapeHTML(name)} ${icon('x')}</button>`; }).join('')}${active.length ? '<button type="button" class="secondary" id="clearGalleryFacets">清除筛选</button>' : '<span>全部图片</span>'}</div>`;
-  host.querySelector('details').ontoggle = event => { galleryFiltersOpen = event.target.open; };
-  host.querySelectorAll('[data-gallery-facet]').forEach(control => control.onchange = () => { galleryFiltersOpen = true; galleryFacets[control.dataset.galleryFacet] = control.type === 'checkbox' ? control.checked : control.value; renderImageLibrary(); });
+  const expanded = $('toggleFilters').getAttribute('aria-expanded') === 'true';
+  $('toggleFilters').classList.toggle('filtered', active.some(key => key !== 'favorite'));
+  const fields = Object.entries(choices).map(([key, values]) => {
+    const options = values.map(([value, label]) => `<option value="${escapeHTML(value)}" ${galleryFacets[key] === value ? 'selected' : ''}>${escapeHTML(label)}</option>`).join('');
+    return `<select data-gallery-facet="${key}" aria-label="${labels[key]}"><option value="">全部${labels[key]}</option>${options}</select>`;
+  }).join('');
+  const chips = active.map(key => {
+    const name = key === 'favorite' ? '仅收藏' : labels[key] + '：' + choices[key].find(([value]) => value === galleryFacets[key])[1];
+    return `<button class="secondary" type="button" data-clear-facet="${key}" aria-label="取消筛选：${escapeHTML(name)}">${escapeHTML(name)} ${icon('x')}</button>`;
+  }).join('');
+  host.innerHTML = `<div id="galleryFields" class="gallery-facet-fields" ${expanded ? '' : 'hidden'}>${fields}</div>
+    ${active.length ? `<div class="gallery-active-filters">${chips}<div class="facet-actions"><button type="button" class="secondary" id="clearGalleryFacets">清除筛选</button>${galleryFacets.tag ? '<button type="button" id="removeGalleryTag" class="danger-btn">从所有图片移除此标签</button>' : ''}</div></div>` : ''}`;
+  host.querySelectorAll('[data-gallery-facet]').forEach(control => control.onchange = () => {
+    galleryFacets[control.dataset.galleryFacet] = control.value;
+    renderImageLibrary();
+  });
   host.querySelectorAll('[data-clear-facet]').forEach(button => button.onclick = () => { const key = button.dataset.clearFacet; galleryFacets[key] = key === 'favorite' ? false : ''; renderImageLibrary(); });
   const clear = host.querySelector('#clearGalleryFacets');
   if (clear) clear.onclick = () => { Object.keys(galleryFacets).forEach(key => galleryFacets[key] = key === 'favorite' ? false : ''); renderImageLibrary(); };

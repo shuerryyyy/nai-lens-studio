@@ -29,17 +29,22 @@ function updateWordGalleryImages() {
   if (wordGalleryArtworks === artworksCache && wordGallerySourceIndex === index) return;
   wordGalleryArtworks = artworksCache;
   wordGallerySourceIndex = index;
-  wordGalleryImages = new Map(index.map(({ word }) => [String(word.id), []]));
+  wordGalleryImages = buildWordGalleryImages(artworksCache, index);
+}
+
+function buildWordGalleryImages(images, index) {
+  const byWord = new Map(index.map(({ word }) => [String(word.id), []]));
   const sceneIds = new Set(index.filter(({ word }) => word.kind === 'scene').map(({ word }) => String(word.id)));
-  for (const image of artworksCache) {
-    const sources = Array.isArray(image.wordSources) ? image.wordSources : inferredWordSources(image);
+  for (const image of images) {
+    const sources = Array.isArray(image.wordSources) ? image.wordSources : inferredWordSources(image, index);
     const ids = new Set([...sources.map(source => String(source?.wordId || '')), ...(Array.isArray(image.exampleWordIds) ? image.exampleWordIds.map(String) : [])]);
     if (image.sceneWordId) {
       for (const id of ids) if (sceneIds.has(id)) ids.delete(id);
       ids.add(String(image.sceneWordId));
     }
-    for (const id of ids) wordGalleryImages.get(id)?.push(image);
+    for (const id of ids) byWord.get(id)?.push(image);
   }
+  return byWord;
 }
 
 function renderWordGallery(list) {
@@ -51,8 +56,11 @@ function renderWordGallery(list) {
     const visual = images.length
       ? `<img class="recipe-cover" loading="lazy" decoding="async" data-art-thumb="${images[0].id}" alt="${escapeHTML(word.name)}例图">`
       : '<div class="recipe-cover empty-cover">等待第一张立图</div>';
-    return `<article class="word-gallery-card"><button class="recipe-card${active ? ' active' : ''}${selected ? ' selected' : ''}" type="button" data-word-gallery-id="${escapeHTML(word.id)}" ${authorSelections.words.active ? `aria-pressed="${selected}"` : `aria-expanded="${active}" aria-controls="wordInspector"`}>${authorSelections.words.active ? `<span class="select-mark" aria-hidden="true">${icon('check')}</span>` : ''}${visual}<div class="recipe-card-body"><div class="recipe-card-title">${word.favorite ? `${icon('star')} ` : ''}${escapeHTML(word.name)}</div><div class="recipe-card-meta"><span>${images.length} 张立图</span><span>${escapeHTML((word.tags || [])[0] || '未标记')}</span></div></div></button><div class="word-actions"></div></article>`;
+    return `<article class="word-gallery-card"><button class="recipe-card${active ? ' active' : ''}${selected ? ' selected' : ''}" type="button" data-word-gallery-id="${escapeHTML(word.id)}" ${authorSelections.words.active ? `aria-pressed="${selected}"` : `aria-expanded="${active}" aria-controls="wordInspector"`}>${authorSelections.words.active ? `<span class="select-mark" aria-hidden="true">${icon('check')}</span>` : ''}${visual}${cardCaption(word, images.length)}</button>${quickUseButton(word, 'words')}<div class="word-actions"></div></article>`;
   }).join('') || '<div class="empty"><div><b>散词库还是空的</b><span>保存单独词条，或用结构化表单保存整套配方。</span></div></div>';
+  $('wordList').querySelectorAll('[data-quick-use]').forEach(button => {
+    button.onclick = () => useWord(button.dataset.quickUse);
+  });
   $('wordList').querySelectorAll('[data-word-gallery-id]').forEach(button => button.onclick = () => {
     const id = button.dataset.wordGalleryId;
     if (authorSelections.words.active) { toggleAuthorSelection('words', id); return; }
@@ -79,7 +87,7 @@ function renderWordGalleryInspector(list) {
   inspector.hidden = false;
   inspector.setAttribute('aria-label', `${word.name}的内容和例图`);
   const hero = images.length ? `<img data-art-thumb="${images[0].id}" alt="${escapeHTML(word.name)}封面">` : '<div class="recipe-hero-placeholder">暂无立图</div>';
-  inspector.innerHTML = `<div class="recipe-hero">${hero}<div><h2>${escapeHTML(word.name)}</h2><div class="chips">${(word.tags || []).map(tag => `<span class="chip">${escapeHTML(tag)}</span>`).join('') || '<span class="chip">未添加标签</span>'}</div></div></div>${wordRowHTML(word)}<div class="recipe-images-head"><b>立图 · ${images.length}</b><div class="tools"><button class="mini-action" id="selectWordImages" type="button">${artworkSelectionMode ? '退出多选' : '多选'}</button><button class="mini-action" id="importWordExample" type="button">导入例图</button></div></div>${batchBarHTML(ids)}<div class="recipe-images${images.length <= 3 ? ' single-row' : ''}${artworkSelectionMode ? ' selection-mode' : ''}">${images.map(item => `<button class="recipe-image${selectedArtworkIds.has(String(item.id)) ? ' selected' : ''}" data-image-id="${item.id}" aria-label="${artworkSelectionMode ? '选择' : '查看'}${escapeHTML(item.title || '图片')}">${selectionMark(item)}<img draggable="false" loading="lazy" decoding="async" data-art-thumb="${item.id}" alt="${escapeHTML(item.title || word.name)}">${artworkSelectionMode ? '' : '<span class="recipe-image-more" aria-hidden="true">•••</span>'}</button>`).join('') || '<div class="empty-inline">还没有立图。使用这个词条生成，或导入例图。</div>'}</div>`;
+  inspector.innerHTML = `<div class="recipe-hero">${hero}<div>${libraryTitle(word)}</div></div>${wordRowHTML(word)}<div class="recipe-images-head"><b>立图 · ${images.length}</b><div class="tools"><button class="mini-action" id="selectWordImages" type="button">${artworkSelectionMode ? '退出多选' : '多选'}</button><button class="mini-action" id="importWordExample" type="button">导入例图</button></div></div>${batchBarHTML(ids)}<div class="recipe-images${images.length <= 3 ? ' single-row' : ''}${artworkSelectionMode ? ' selection-mode' : ''}">${images.map(item => `<button class="recipe-image${selectedArtworkIds.has(String(item.id)) ? ' selected' : ''}" data-image-id="${item.id}" aria-label="${artworkSelectionMode ? '选择' : '查看'}${escapeHTML(item.title || '图片')}">${selectionMark(item)}<img draggable="false" loading="lazy" decoding="async" data-art-thumb="${item.id}" alt="${escapeHTML(item.title || word.name)}">${artworkSelectionMode ? '' : '<span class="recipe-image-more" aria-hidden="true">•••</span>'}</button>`).join('') || '<div class="empty-inline">还没有立图。使用这个词条生成，或导入例图。</div>'}</div>`;
   if (matchMedia('(max-width:1100px)').matches) $('wordList').querySelector(`[data-word-gallery-id="${CSS.escape(String(word.id))}"]`).closest('.word-gallery-card').after(inspector);
   $('selectWordImages').onclick = () => setArtworkSelectionMode(!artworkSelectionMode);
   $('importWordExample').onclick = () => { $('wordExampleFile').dataset.wordId = word.id; $('wordExampleFile').click(); };
@@ -92,3 +100,28 @@ $('wordExampleFile').onchange = event => {
   event.target.value = '';
   if (file) beginImageImport(file, '', id);
 };
+
+// One setting for both image grids, including folders. Follow the original breakpoints until customized.
+const cardColumns = $('cardColumns');
+const columnsKey = 'nai_studio_card_columns_v1';
+const narrowGrid = matchMedia('(max-width:760px), (max-width:1100px) and (pointer:coarse)');
+const mediumGrid = matchMedia('(max-width:1100px)');
+function displayColumns(count) {
+  cardColumns.value = String(count);
+  $('columnCount').textContent = `每行 ${count} 张`;
+  document.documentElement.style.setProperty('--library-columns', count);
+  document.documentElement.dataset.denseCards = String(count >= 5 || (narrowGrid.matches && count >= 3));
+}
+function loadColumns() {
+  let count;
+  try { count = Number(localStorage.getItem(columnsKey)); } catch { /* Keep responsive defaults. */ }
+  displayColumns(Number.isInteger(count) && count >= 2 && count <= 8 ? count : narrowGrid.matches ? 2 : mediumGrid.matches ? 3 : 4);
+}
+cardColumns.oninput = () => displayColumns(cardColumns.valueAsNumber);
+cardColumns.onchange = () => {
+  try { localStorage.setItem(columnsKey, cardColumns.value); }
+  catch { toast('列数只在本次打开时生效'); }
+};
+narrowGrid.addEventListener('change', loadColumns);
+mediumGrid.addEventListener('change', loadColumns);
+loadColumns();

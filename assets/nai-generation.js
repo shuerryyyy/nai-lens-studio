@@ -38,7 +38,7 @@ function collectMeta() {
     noiseSchedule: $('noiseSchedule').value, transparentBg: !$('transparentBg').disabled && $('transparentBg').checked,
     varietyPlus: varietySupported($('model').value) && $('varietyPlus').checked,
     provider: $('apiMode').value,
-    vibes: vibeSupported($('model').value) ? structuredClone(vibeSelection.filter(item => item.enabled !== false)) : []
+    vibes: $('enableVibe').checked && vibeSupported($('model').value) ? structuredClone(vibeSelection.filter(item => item.enabled !== false)) : []
   };
 }
 
@@ -255,17 +255,122 @@ function setStatus(text, type = '', detail = '') {
   $('statusDetail').textContent = detail;
 }
 
+// Pending jobs live only in this tab. Never store credentials with artwork metadata.
+const generationQueue = [];
+let generationPaused = false;
+
+function renderGenerationDock() {
+  const pending = generationQueue.length;
+  const active = Boolean(generationController);
+  $('cancelGenerateBtn').hidden = !active || generationController.signal.aborted;
+  $('clearQueueBtn').hidden = !pending;
+  $('resumeQueueBtn').hidden = !generationPaused;
+  document.querySelector('.result-sheet').classList.toggle('generating', active);
+  if (workspaceExport) return;
+  $('generateBtn').querySelector('span').textContent = generationPaused
+    ? `加入队列 · 已暂停 ${pending}`
+    : active ? `加入队列${pending ? ' · 等待 ' + pending : ''}` : '生成并归档';
+  $('generateBtn').querySelector('.dock-short').textContent = pending ? `排队 ${pending}` : active ? '排队' : '生成';
+}
+
+$('clearQueueBtn').onclick = () => {
+  const count = generationQueue.length;
+  if (!count || !confirm(`清空 ${count} 个等待中的任务？已发送的请求不受影响。`)) return;
+  generationQueue.length = 0;
+  generationPaused = false;
+  renderGenerationDock();
+  toast('已清空等待中的任务');
+};
+$('resumeQueueBtn').onclick = () => {
+  generationPaused = false;
+  return runGenerationQueue();
+};
+
+// Keep drag separate from the click that actually submits an image.
+function initGenerationDrag() {
+  const dock = $('generationDock'), button = $('generateBtn');
+  const actions = dock.querySelector('.queue-actions');
+  const key = 'nai_studio_generate_position_v1';
+  let drag, position, suppressClick = false;
+  try {
+    const saved = JSON.parse(localStorage.getItem(key));
+    if (Number.isFinite(saved?.x) && Number.isFinite(saved?.y)) position = saved;
+  } catch {}
+  const clamp = (v, max) => Math.max(0, Math.min(v, max));
+  function place() {
+    if (!position) return;
+    const view = window.visualViewport;
+    const width = view?.width || innerWidth, height = view?.height || innerHeight;
+    const x = clamp(position.x, width - button.offsetWidth);
+    const y = clamp(position.y, height - button.offsetHeight);
+    dock.toggleAttribute('data-moved', true);
+    dock.style.setProperty('--dock-left', x + (view?.offsetLeft || 0) + 'px');
+    dock.style.setProperty('--dock-top', y + (view?.offsetTop || 0) + 'px');
+    const q = actions.offsetWidth;
+    dock.style.setProperty('--queue-left', clamp(x + (button.offsetWidth - q)/2, width - q) - x + 'px');
+    dock.toggleAttribute('data-below', y < actions.offsetHeight + 8);
+  }
+  button.addEventListener('pointerdown', event => {
+    if (event.button !== 0 || !event.isPrimary) return;
+    suppressClick = false;
+    const rect = button.getBoundingClientRect();
+    drag = { id:event.pointerId, x:event.clientX, y:event.clientY, left:rect.left, top:rect.top };
+    button.setPointerCapture(event.pointerId);
+  });
+  button.addEventListener('pointermove', event => {
+    if (event.pointerId !== drag?.id) return;
+    const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+    if (!suppressClick && Math.hypot(dx,dy) < 8) return;
+    suppressClick = true;
+    button.classList.add('dragging');
+    position = { x:drag.left + dx, y:drag.top + dy };
+    place();
+  });
+  button.addEventListener('lostpointercapture', event => {
+    if (event.pointerId !== drag?.id) return;
+    drag = null;
+    button.classList.remove('dragging');
+    if (!suppressClick) return;
+    try { localStorage.setItem(key, JSON.stringify(position)); } catch {}
+  });
+  button.addEventListener('click', event => {
+    if (suppressClick && event.detail !== 0) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+    suppressClick = false;
+  }, true);
+  window.addEventListener('resize', place);
+  window.visualViewport?.addEventListener('resize', place);
+  window.visualViewport?.addEventListener('scroll', place);
+  if (window.ResizeObserver) {
+    const observer = new ResizeObserver(place);
+    observer.observe(button);
+    observer.observe(actions);
+  }
+  place();
+}
+initGenerationDrag();
+
 $('generateBtn').onclick = async () => {
+  if (workspaceExport) return workspaceExport.download();
   const token = $('token').value.trim();
-  const meta = collectMeta();
+  const meta = structuredClone(collectMeta());
   if (!meta.model || !/^[1-9]\d*x[1-9]\d*$/.test(meta.size)) {
     setStatus('参数无效', 'err', '请选择可用的模型和画布尺寸。');
     return;
   }
   for (const id of ['steps', 'scale']) {
-    if (!$(id).checkValidity()) { setStatus('参数无效', 'err', id === 'steps' ? '步数须为1–50的整数。' : 'Guidance须为0–20的数字。'); $(id).reportValidity(); return; }
+    if (!$(id).checkValidity()) {
+      if (!$('view-create').classList.contains('active')) switchView('create');
+      $(id).closest('details').open = true;
+      setStatus('参数无效', 'err', id === 'steps' ? '步数须为1–50的整数。' : 'Guidance须为0–20的数字。');
+      $(id).reportValidity();
+      return;
+    }
   }
   if (!token) {
+    if (!$('view-create').classList.contains('active')) switchView('create');
     $('apiConfig').open = true;
     setStatus('缺少 Token', 'err', '请在连接设置中填写 Access Token 或 API Key');
     $('token').focus();
@@ -273,25 +378,57 @@ $('generateBtn').onclick = async () => {
   }
   if (meta.seed !== '' && (!/^\d+$/.test(meta.seed) || Number(meta.seed) > 4294967295)) {
     setStatus('Seed 无效', 'err', '请留空使用随机值，或填写 0–4294967295 的整数。');
+    if (!$('view-create').classList.contains('active')) switchView('create');
+    $('seed').closest('details').open = true;
     $('seed').focus();
     return;
   }
-  const button = $('generateBtn');
-  if (generationController) return;
-  generationController = new AbortController();
-  const controller = generationController;
+  try {
+    const vibeConfig = vibeConnection();
+    const { mode, endpoint } = vibeConfig;
+    const adapter = structuredClone(NaiAdapters.requireFor(endpoint, mode, meta));
+    generationQueue.push({ token, meta, adapter, vibeConfig });
+  } catch (error) {
+    setStatus('生成失败', 'err', error.message);
+    toast(error.message);
+    return;
+  }
+  if (generationController || generationPaused) {
+    renderGenerationDock();
+    toast(`已加入队列，等待 ${generationQueue.length} 张`);
+    return;
+  }
+  return runGenerationQueue();
+};
+
+async function runGenerationQueue() {
+  if (generationController || generationPaused) return;
+  while (generationQueue.length) {
+    generationController = new AbortController();
+    const job = generationQueue.shift();
+    renderGenerationDock();
+    try {
+      const success = await generateArtwork(job, generationController);
+      if (!success) {
+        generationPaused = generationQueue.length > 0;
+        toast($('status').textContent + (generationPaused ? '，队列已暂停' : ''));
+        break;
+      }
+    } finally {
+      generationController = null;
+      renderGenerationDock();
+    }
+  }
+}
+
+async function generateArtwork({ token, meta, adapter, vibeConfig }, controller) {
+  const { mode, endpoint } = vibeConfig;
   let timedOut = false;
   let generatedBlob = null;
   let savedArtworkId = null;
   const timeout = setTimeout(() => { timedOut = true; controller.abort(); }, 180000);
-  $('cancelGenerateBtn').hidden = false;
-  button.disabled = true;
-  button.querySelector('span').textContent = '正在生成';
-  document.querySelector('.result-sheet').classList.add('generating');
   setStatus('请求已发送', 'run', `${meta.model} · ${meta.size}`);
   try {
-    const mode = $('apiMode').value, endpoint = $('endpoint').value.trim();
-    const adapter = NaiAdapters.requireFor(endpoint,mode,meta);
     const nativeRequest = !adapter && (mode === 'official' || /\/ai\/generate-image\/?$/.test(new URL(endpoint).pathname));
     if (!nativeRequest) {
       delete meta.characterCaptions;
@@ -302,7 +439,7 @@ $('generateBtn').onclick = async () => {
       if (meta.seed === '' || meta.seed == null) meta.seed = String(randomSeed());
       adaptedBody = NaiAdapters.build(adapter,meta);
     }
-    await prepareVibes(meta, controller.signal, token);
+    await prepareVibes(meta, controller.signal, token, vibeConfig);
     if (controller.signal.aborted) throw new DOMException('已停止等待', 'AbortError');
     const response = await fetch(endpoint, {
       method: 'POST',
@@ -315,6 +452,8 @@ $('generateBtn').onclick = async () => {
     if (!response.ok) throw new Error(explainHttpError(response.status, await response.text(), mode));
     const blob = await parseImageResponse(response, mode, adapter);
     if (controller.signal.aborted) throw new DOMException('已停止等待', 'AbortError');
+    clearTimeout(timeout);
+    $('cancelGenerateBtn').hidden = true;
     generatedBlob = blob;
     meta.requestedSeed = meta.seed;
     meta.seedSource = 'requested';
@@ -342,6 +481,7 @@ $('generateBtn').onclick = async () => {
     setStatus('生成成功，已归档', 'ok', `${savedArtwork.category} · ${meta.tags.join(' / ') || '无标签'}${meta.seedSource === 'requested' ? ' · Seed 为请求值，图片未提供实际值' : ''}`);
     await refreshData();
     toast('图片与当次完整参数已保存');
+    return true;
   } catch (error) {
     if (generatedBlob) {
       setStatus(savedArtworkId ? '图片已保存，列表刷新未完成' : '图片已生成，但归档失败', 'err', `请先下载当前图片，不要重复生成。若正在使用无痕浏览，请保存原图后改用普通模式。${error.message}`);
@@ -353,19 +493,14 @@ $('generateBtn').onclick = async () => {
       return;
     }
     const networkError = /Failed to fetch|NetworkError|Load failed/i.test(error.message);
-    const localOfficial = networkError && $('apiMode').value === 'official' && ['file:', 'edge:'].includes(location.protocol);
+    const localOfficial = networkError && mode === 'official' && ['file:', 'edge:'].includes(location.protocol);
     setStatus('生成失败', 'err', localOfficial
       ? '当前从手机本地文件打开，浏览器可能阻断官方接口请求。请用 HTTPS 在线版打开镜头台并重新填写 Token；两处档案不会自动同步，先备份再迁移。若在线版也失败，请检查网络或跨域设置。服务端可能已处理，请先核对记录，避免重复生成。'
       : networkError ? '请求未完成，可能是网络、跨域、证书或地址问题。使用适配文件时请填写不需重定向的最终接口地址。服务端可能已处理，请先检查记录，避免重复生成。' : error.message);
   } finally {
     clearTimeout(timeout);
-    generationController = null;
-    $('cancelGenerateBtn').hidden = true;
-    button.disabled = false;
-    button.querySelector('span').textContent = '生成并归档';
-    document.querySelector('.result-sheet').classList.remove('generating');
   }
-};
+}
 $('cancelGenerateBtn').onclick = () => generationController?.abort();
 
 matchMedia('(max-width:1100px)').addEventListener('change', () => {
@@ -373,4 +508,5 @@ matchMedia('(max-width:1100px)').addEventListener('change', () => {
   renderImageLibrary();
   renderRecipes();
   renderWords();
+  renderCharacters();
 });

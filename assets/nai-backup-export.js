@@ -89,6 +89,7 @@ async function exportBackupRecord(type, record, state) {
     if (!updated.length) throw new Error('备份期间图片被删除，请重新开始备份');
   }
   const { blob, ...exported } = artwork;
+  if (state.customIds) restrictArtworkLinks(exported, state.customIds);
   if (Array.isArray(exported.wordSources)) exported.wordSources = exported.wordSources.filter(Boolean).map(source => {
     const word = state.wordIndex.get(String(source.wordId));
     return word ? { ...source, author: word.author || '', sourceUrl: word.sourceUrl || '', name: word.name || '' } : source;
@@ -129,7 +130,7 @@ async function serializeBackupVolume(state, volume, ensureActive) {
 function resetBackupExport() {
   backupExportRevision++;
   pendingBackupExport = null;
-  $('backupForm').querySelectorAll('input').forEach(input => { input.disabled = false; });
+  $('backupForm').querySelectorAll('input, #pickExport').forEach(input => { input.disabled = false; });
   $('backupSubmitBtn').innerHTML = `${icon('download')}下载备份`;
   $('backupSubmitBtn').disabled = backupExportBusy;
 }
@@ -144,7 +145,7 @@ $('backupForm').onsubmit = async event => {
     if (revision !== backupExportRevision || !$('backupDialog').open) throw new DOMException('备份已取消', 'AbortError');
   };
   const button = $('backupSubmitBtn'); button.disabled = true; button.textContent = '正在准备…';
-  $('backupForm').querySelectorAll('input').forEach(input => { input.disabled = true; });
+  $('backupForm').querySelectorAll('input, #pickExport').forEach(input => { input.disabled = true; });
   try {
     if (!pendingBackupExport) {
       $('backupSummary').textContent = '正在读取备份范围，图片将逐份处理…';
@@ -155,11 +156,13 @@ $('backupForm').onsubmit = async event => {
       const sourceDeviceId = deviceId();
       await prepareBackupIdentities(selected, sourceDeviceId);
       ensureActive();
+      const customIds = scope === 'custom' ? exportChoice.ids : null;
+      if (customIds) trimBackupLinks(selected, customIds);
       const typeLabel = types.size === BACKUP_DATA_TYPES.length ? '全部内容' : BACKUP_DATA_TYPES.filter(type => types.has(type)).map(type => BACKUP_TYPE_LABELS[type]).join('+');
-      const rangeLabel = scope === 'range' ? `${startDate}至${endDate}` : `全部_${localDateString()}`;
+      const rangeLabel = scope === 'range' ? `${startDate}至${endDate}` : `${customIds ? "自选" : "全部"}_${localDateString()}`;
       pendingBackupExport = {
         id: makeId(), index: 0, sourceDeviceId, types, exportedAt: new Date().toISOString(),
-        scope: scope === 'range' ? { type: 'range', startDate, endDate } : { type: 'all' },
+        scope: scope === 'range' ? { type: 'range', startDate, endDate } : { type: scope }, customIds,
         wordIndex: new Map(currentWordSourceIndex().map(entry => [String(entry.word.id), entry.word])),
         filename: `NAI镜头台备份_${typeLabel}_${rangeLabel}`, volumes: planBackupVolumes(selected)
       };
@@ -177,6 +180,7 @@ $('backupForm').onsubmit = async event => {
     state.index++;
     if (state.index === state.volumes.length) {
       closeDialog('backupDialog');
+      if (state.customIds) workspaceExport?.finish();
       toast(`已发起 ${state.volumes.length} 份备份下载，请确认文件均已保存。恢复时可逐份导入。`);
     } else {
       button.textContent = `下载下一份（${state.index + 1}/${state.volumes.length}）`;
@@ -186,7 +190,7 @@ $('backupForm').onsubmit = async event => {
     if (error.name !== 'AbortError') {
       $('backupSummary').textContent = `备份失败：${error.message}。已下载的文件仍可恢复，原资料保留。`;
       button.textContent = pendingBackupExport ? `重试第 ${pendingBackupExport.index + 1} 份` : '重试备份';
-      if (!pendingBackupExport) $('backupForm').querySelectorAll('input').forEach(input => { input.disabled = false; });
+      if (!pendingBackupExport) $('backupForm').querySelectorAll('input, #pickExport').forEach(input => { input.disabled = false; });
     }
   } finally {
     backupExportBusy = false;

@@ -3,10 +3,10 @@
   'use strict';
   const icon = name => `<svg class="icon" aria-hidden="true" focusable="false"><use href="#i-${name}"/></svg>`;
   const fixed = {
-    newWordBtn:['plus','新增词条'], closeWordEditor:['x','关闭编辑面板'],
+    newCharacterBtn:['plus','新增人物'], newWordBtn:['plus','新增词条'], closeWordEditor:['x','关闭编辑面板'],
     recipeMultiSelectBtn:['square-check-big','多选配方'], wordMultiSelectBtn:['square-check-big','多选词条'],
-    importImageBtn:['image','解析图片'], exportBtn:['download','下载备份'], importBtn:['upload','恢复备份'],
-    newRecipeBtn:['plus','新建配方'], saveBundleBtn:['save','保存为配方'],
+    exportBtn:['download','下载备份'], importBtn:['upload','恢复备份'],
+    newRecipeBtn:['plus','新建配方'],
     galleryNewRecipeBtn:['plus','新建配方'], galleryImportBtn:['image','解析外部图片'],
     editRecipeBottom:['pencil','编辑配方'], importIntoRecipe:['image','导入图片'],
     selectRecipeImages:['square-check-big','多选图片'],
@@ -36,6 +36,7 @@
     ['[data-batch-share]','image-down','下载 JPG 分享版'],
     ['[data-author-select-all]','square-check-big','全选或取消全选'],
     ['[data-author-batch-edit]','pencil','批量作者备注'],
+    ['[data-recipe-batch-delete]','trash','删除所选配方'],
     ['[data-word-batch-delete]','trash','删除所选词条'],
     ['[data-author-selection-cancel]','x','退出多选'],
     ['[data-batch-favorite]','star','收藏或取消收藏'],
@@ -85,40 +86,15 @@
       }
     }
   }
-  function contextualHelp(target) {
-    if (target.dataset.flatHelp || !target.textContent.trim()) return;
-    target.dataset.flatHelp='true';
-    const help=document.createElement('button');
-    help.type='button';help.className='flat-help flat-tool';
-    help.setAttribute('aria-label','查看说明');
-    help.dataset.flatTooltip=target.textContent.trim();
-    help.innerHTML=icon('info');
-    if (target.id) help.dataset.flatHelpTarget=target.id;
-    const host=target.matches('.page-head p,.library-filter-panel>p') ? target.previousElementSibling : target.parentElement;
-    if (!host) return;
-    if(target.id==='activeRecipeHint')target.previousElementSibling.after(help);
-    else host.append(help);
-    target.classList.add('flat-explanation');
-  }
   decorate(document);
-  const helpSelector = '.section-head>span:not([id]),.page-head p,.library-filter-panel>p,#activeRecipeHint,#modelHelp,.dialog-head p:not(#importStatus),.import-note,.field-note,#vibeSupportNote';
-  document.querySelectorAll(helpSelector).forEach(contextualHelp);
-  document.querySelectorAll('.scene-input').forEach(input=>{
-    input.title=input.placeholder;
-    input.placeholder='画面描述（可留空）…';
-  });
-  const character=document.getElementById('characterPrompt');
-  if(character){character.title=character.placeholder;character.placeholder='输入人物提示词…';}
   const observer = new MutationObserver(records=>{
     for(const record of records) for(const node of record.addedNodes) {
       if(node.nodeType===1) {
         decorate(node);
-        if (node.matches?.(helpSelector)) contextualHelp(node);
-        node.querySelectorAll?.(helpSelector).forEach(contextualHelp);
       }
       else if(node.nodeType===3) {
         if (record.target.matches?.('button.flat-tool')) decorate(record.target);
-        else if (record.target.matches?.(helpSelector)) contextualHelp(record.target);
+
       }
     }
   });

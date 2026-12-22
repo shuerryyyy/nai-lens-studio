@@ -4,6 +4,7 @@
   const requested = new WeakMap();
   const releaseTimers = new WeakMap();
   let active = 0, cachedLength = 0;
+  const loadTimeout = 12000, retryDelays = [300, 1200];
 
   async function thumbnail(id, width, height) {
     const record = await dbGet('artworks', Number(id));
@@ -29,11 +30,13 @@
   async function load(img, request) {
     const { key, width, height } = request;
     if (img.hasAttribute('data-art-original')) {
-      const record = await dbGet('artworks', Number(img.dataset.artOriginal));
+      request.reader = new AbortController();
+      const record = await dbGet('artworks', Number(img.dataset.artOriginal), request.reader.signal);
+      delete request.reader;
       if (!img.isConnected || requested.get(img) !== request) return;
       if (!record?.blob) throw new Error('找不到原图');
       img.src = URL.createObjectURL(record.blob);
-      // Keep the slot until the original is decoded, including during fast scrolling.
+      // Decode only two originals at once. Leaving the viewport cancels this wait.
       await img.decode();
       return;
     }
@@ -43,7 +46,8 @@
       cache.set(key, preview);
     } else {
       if (!pending.has(key)) {
-        pending.set(key, thumbnail(img.dataset.artThumb, width, height).then(data => {
+        const task = thumbnail(img.dataset.artThumb, width, height).then(data => {
+          if (pending.get(key) !== task) return data;
           cache.set(key, data);
           cachedLength += data.length;
           while (cache.size > 160 || cachedLength > 16 * 1024 * 1024) {
@@ -52,25 +56,60 @@
             cache.delete(oldest);
           }
           return data;
-        }).finally(() => pending.delete(key)));
+        }).finally(() => { if (pending.get(key) === task) pending.delete(key); });
+        pending.set(key, task);
       }
-      preview = await pending.get(key);
+      request.task = pending.get(key);
+      preview = await request.task;
     }
     if (img.isConnected && requested.get(img) === request) img.src = preview;
   }
 
+  async function run(img, request) {
+    // Some engines leave decode() pending after revoking a blob URL. A stale
+    // read must neither keep a slot nor assign its result to a newer request.
+    let timeout;
+    const stop = new Promise((resolve, reject) => {
+      request.cancel = resolve;
+      timeout = setTimeout(() => reject(new Error('图片加载超时')), loadTimeout);
+    });
+    try {
+      await Promise.race([load(img, request), stop]);
+    } catch {
+      if (request.task && pending.get(request.key) === request.task) pending.delete(request.key);
+      if (requested.get(img) !== request) return;
+      if (img.hasAttribute('data-art-original') && img.complete && img.naturalWidth) return;
+      release(img);
+      const attempts = request.attempts || 0;
+      if (attempts >= retryDelays.length) {
+        img.title = '图片加载失败，可点开重试';
+        return;
+      }
+      // Retry at the back of the queue. release() cancels the timer on scroll.
+      const retry = { key:request.key, width:request.width, height:request.height, attempts:attempts + 1 };
+      requested.set(img, retry);
+      retry.timer = setTimeout(() => {
+        if (!img.isConnected || requested.get(img) !== retry) return;
+        if (img.hasAttribute('data-art-thumb')) resize?.observe(img);
+        queue.set(img, retry);
+        drain();
+      }, retryDelays[attempts]);
+    } finally {
+      clearTimeout(timeout);
+      delete request.cancel;
+      delete request.task;
+      active--;
+      drain();
+    }
+  }
   function drain() {
     while (active < 2 && queue.size) {
-      const [img, size] = queue.entries().next().value;
+      const [img, request] = queue.entries().next().value;
       queue.delete(img);
-      if (!img.isConnected) continue;
+      if (!img.isConnected || requested.get(img) !== request) continue;
       active++;
-      load(img, size).catch(() => {
-        if (requested.get(img) === size) {
-          release(img);
-          img.title = '图片加载失败，可点开重试';
-        }
-      }).finally(() => { active--; drain(); });
+      img.removeAttribute('title');
+      run(img, request);
     }
   }
   function enqueue(img) {
@@ -99,6 +138,10 @@
     drain();
   });
   function release(img) {
+    const request = requested.get(img);
+    clearTimeout(request?.timer);
+    request?.reader?.abort();
+    if (img.hasAttribute('data-art-original')) request?.cancel?.();
     clearTimeout(releaseTimers.get(img));
     releaseTimers.delete(img);
     resize?.unobserve(img);
@@ -115,7 +158,8 @@
         enqueue(target);
         if (target.hasAttribute('data-art-thumb')) resize?.observe(target);
       } else if (target.isConnected && target.hasAttribute('data-art-original') &&
-          target.hasAttribute('src') && !$('view-library').classList.contains('active')) {
+          target.complete && target.naturalWidth && !$('view-library').classList.contains('active')) {
+        requested.get(target)?.cancel?.();
         if (!releaseTimers.has(target)) releaseTimers.set(target, setTimeout(() => release(target), 60000));
       } else release(target);
     }
@@ -141,7 +185,7 @@
     }
     if (!observer) drain();
   });
-  for (const id of ['view-library', 'view-gallery', 'view-words']) {
+  for (const id of ['view-library', 'view-gallery', 'view-words', 'pickGrid']) {
     changes.observe(document.getElementById(id), { childList: true, subtree: true });
   }
 })();

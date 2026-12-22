@@ -236,10 +236,9 @@ html[data-theme] .image-tag-editor {background:var(--input);border:0;border-radi
 .rail-foot .flat-tool.rail-theme {margin:0}
 .flat-help.flat-tool {width:24px;min-width:24px;height:24px;min-height:24px;flex:0 0 24px;vertical-align:middle;margin-left:7px;cursor:help}
 .flat-help .icon {width:14px;height:14px}
-.flat-explanation {display:none!important}
+
 .page-head h1 {display:flex;align-items:center}
-.section-head:has(.flat-explanation) {justify-content:flex-start;gap:0}
-.section-head h2+.flat-help {margin-left:auto}
+
 .top-actions .flat-tool {width:36px;min-width:36px;height:36px;flex-basis:36px}
 .field-actions {gap:5px}
 .field-top {min-height:34px;margin-bottom:5px}
@@ -302,8 +301,6 @@ html[data-theme] .image-tag-editor {background:var(--input);border:0;border-radi
 .picker-tools {display:flex;align-items:center;gap:16px;margin-bottom:18px}
 .picker-tools .picker-search {flex:1;min-width:0;margin:0}
 .picker-tools>select {width:auto;max-width:180px}
-.picker-check {border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;padding:16px 0}
-.picker-check:hover {background:var(--input)}
 .vibe-disclosure {border-top:1px solid var(--line);padding-top:0}
 .vibe-disclosure>summary {display:flex;align-items:center;gap:12px;min-height:44px;cursor:pointer;font-size:13px;font-weight:500;list-style:revert}
 .vibe-disclosure>summary::before {content:"";width:7px;height:7px;border-right:1px solid currentColor;border-bottom:1px solid currentColor;transform:rotate(-45deg);margin:0 3px 0 1px}
@@ -357,22 +354,33 @@ html[data-theme] .image-tag-editor {background:var(--input);border:0;border-radi
 }
 /* Filters describe the visible images; folders continue to hold the contents. */
 #libraryShell {display:block}
-#libraryShell .library-filter-panel {position:static;max-height:none;overflow:visible;padding:0;margin-bottom:24px;border:0}
-.gallery-facets>summary::after {content:'展开';margin-left:10px;font-size:12px;font-weight:400;color:var(--muted)}
-.gallery-facets[open]>summary::after {content:'收起'}
-.gallery-facets>summary {cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--ink);font-weight:600}
-.gallery-facet-fields {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;padding:12px 0 20px}
-.gallery-facet-fields label {display:grid;gap:8px;color:var(--muted);font-size:13px;min-width:0}
-.gallery-facet-fields select {width:100%;min-height:44px}
-.gallery-facet-fields .gallery-favorite {display:flex;align-items:center;min-height:44px}
-.gallery-favorite input {width:18px;height:18px}
-.gallery-active-filters {display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.gallery-active-filters>span {color:var(--muted);font-size:13px}
-.gallery-active-filters button {display:flex;align-items:center;gap:8px;min-height:44px;max-width:100%;overflow-wrap:anywhere;white-space:normal}
-.gallery-active-filters .icon {width:16px;height:16px;flex-shrink:0}
+.library-toolbar,#view-gallery>.tools {flex-wrap:nowrap;gap:6px}
+.library-toolbar .search,#view-gallery>.tools .search {min-width:0;flex:1}
+
+.library-result-head {align-items:center;margin:6px 0 12px}
+.gallery-facet-fields {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.gallery-facet-fields select {width:100%;min-width:0;min-height:40px;padding:6px}
+.gallery-active-filters,.facet-actions {display:flex;align-items:center;gap:8px}
+.gallery-active-filters {flex-wrap:wrap;margin-bottom:14px}
+.facet-actions {margin-left:auto}
+.gallery-active-filters button {display:flex;align-items:center;gap:5px;min-height:38px;padding:6px 10px;max-width:100%;overflow-wrap:anywhere;white-space:normal;font-size:13px}
+.gallery-active-filters .icon {width:15px;height:15px;flex:none}
+#toggleFilters:is(.filtered,[aria-expanded=true]),#onlyFavorites[aria-pressed=true],#imageFavorite[aria-pressed=true] {color:var(--signal)}
+:is(#onlyFavorites,#imageFavorite)[aria-pressed=true] svg,.library-favorite-mark svg {fill:currentColor}
+@media(max-width:550px) {
+  .gallery-facet-fields {gap:6px}
+  .gallery-facet-fields select {font-size:12px;padding-inline:3px}
+  .gallery-active-filters button {font-size:12px;padding:6px}
+  #view-gallery>.tools .search {min-width:40px}
+  #gallerySearch {padding-right:0;min-width:0}
+
+  #view-gallery>.tools .search .icon,.library-toolbar .search .icon {pointer-events:none;top:50%;transform:translateY(-50%)}
+  .top-title {font-size:0}
+  .top-title b {font-size:13px}
+
+}
 #imageDialog [hidden] {display:none!important}
 #imageCopyAll {width:auto;min-height:44px}
-@media(max-width:760px) {.gallery-facet-fields {grid-template-columns:minmax(0,1fr)} }
 
 /* Selection is local to recipes or words and does not change image selection. */
 .recipe-card.selected {outline:2px solid var(--signal);outline-offset:3px}
@@ -408,11 +416,6 @@ html[data-theme] .image-tag-editor {background:var(--input);border:0;border-radi
   #wordEditorDialog .section-head { top:-16px; }
   #wordEditorDialog .row-2 { grid-template-columns:1fr; }
 }
-
-/* Character cards must shrink with the existing two-column layout. */
-#view-characters .word-layout > *, #view-characters .character-card {min-width:0}
-#view-characters .character-list {grid-template-columns:minmax(0,1fr)}
-#view-characters .character-head > div {min-width:0;overflow-wrap:anywhere}
 
 #imageReturnedRecord {margin-top:16px}
 #imageReturnedRecord .returned-record-note {color:var(--muted);font-size:12px;margin:8px 0}
@@ -467,3 +470,281 @@ html[data-theme] .image-tag-editor {background:var(--input);border:0;border-radi
 .library-more {grid-column:1/-1;justify-self:center;margin:10px 0}
 
 #imageDialog[aria-busy="true"] .dialog-inner>:not(.dialog-head) {display:none}
+
+/* Shared library navigation and titles */
+#wordTabs {display:flex;align-items:stretch;border-bottom:1px solid var(--line);margin:0 0 16px}
+#wordTabs button {display:flex;align-items:center;justify-content:center;gap:7px;flex:1;min-width:0;padding:0 2px;min-height:48px;background:transparent;color:var(--muted);border:0;border-bottom:2px solid transparent;cursor:pointer;font-size:13px}
+#wordTabs button:hover {background:var(--input)}
+#wordTabs button[aria-pressed=true] {color:var(--ink);border-bottom-color:currentColor;font-weight:600}
+#wordTabs .icon {width:19px;height:19px;flex:none}
+#view-words .character-list {grid-template-columns:minmax(0,1fr)}
+.character-card,.character-head>div,.recipe-hero>div,.library-title,.picker-item>div {min-width:0}
+.library-title {display:flex;align-items:center;gap:9px}
+.library-title h2 {margin:0;overflow-wrap:anywhere}
+.library-title .chips {display:flex;gap:4px;flex-wrap:nowrap;overflow-x:auto;max-width:52%;margin:0;scrollbar-width:thin}
+.library-title .chip {white-space:nowrap;flex:none}
+.picker-item b {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#cardDensity label {display:flex;justify-content:space-between}
+#columnCount {color:var(--signal);font-variant-numeric:tabular-nums}
+#cardColumns {width:100%;padding:0;margin:0;cursor:pointer;accent-color:var(--signal);border:0}
+
+.recipe-grid {grid-template-columns:repeat(var(--library-columns),minmax(0,1fr))}
+.recipe-grid>.empty {grid-column:1/-1}
+.recipe-tile {position:relative;min-width:0}
+.recipe-tile>.recipe-card {display:block;width:100%}
+.recipe-card-title .chip {vertical-align:middle;font-size:11px;font-weight:400}
+.recipe-card-body {padding:10px 0 0}
+.recipe-card-meta {height:34px;align-items:center;margin:0;padding-right:34px;white-space:nowrap;overflow:hidden}
+.card-use.icon-btn {position:absolute;right:0;bottom:0;width:34px;height:34px;min-width:0;min-height:0;padding:0;color:var(--muted)}
+.card-use:hover,.card-use:focus-visible {color:var(--signal);background:var(--lift)}
+.card-use .icon {width:18px;height:18px}
+.recipe-tile,.word-gallery-card {container-type:inline-size}
+[data-dense-cards=true] .recipe-grid {gap:14px 10px}
+[data-dense-cards=true] .recipe-card-title {font-size:13px}
+@container (max-width:110px) {
+  .recipe-cover.empty-cover {padding:3px;font-size:11px}
+  .recipe-card-body {padding-top:5px}
+  .recipe-card-meta {font-size:10px;padding-right:30px}
+  .card-use.icon-btn {width:30px}
+}
+@container (max-width:83px) {
+  .recipe-card-meta span {display:none}
+  .card-use.icon-btn {width:100%}
+  .recipe-card-title .chip {display:none}
+  .recipe-cover.empty-cover {font-size:0}
+  .recipe-cover.empty-cover::after {content:'＋';font-size:16px;align-self:start}
+}
+#characterEditorDialog .character-form {position:static;max-height:none;overflow:visible;border:0;padding:24px}
+#characterEditorDialog .section-head {align-items:center}
+
+/* Keep generation reachable above the safe area and mobile navigation. */
+#generateBtn {flex:none;font-weight:600}
+.dock-short,.queue-actions:not(:has(button:not([hidden]))) {display:none}
+.queue-actions {display:flex;gap:4px}
+#generationDock {position:fixed;bottom:20px;right:24px;z-index:35;display:flex;gap:5px;align-items:center;max-width:calc(100vw - 24px);border-radius:var(--control-radius);background:transparent}
+#generationDock button {min-height:44px;white-space:nowrap}
+#generationDock .secondary {padding:8px 10px}
+#generationDock .secondary:hover {background:var(--lift)}
+.toast {bottom:76px}
+.content {padding-bottom:98px}
+@media(max-width:1100px) {
+  #wordTabs button span {display:none}
+  #wordTabs button[aria-pressed=true] {flex:2}
+  #wordTabs button[aria-pressed=true] span {display:inline}
+}
+@media(max-width:760px), (max-width:1100px) and (pointer:coarse) {
+  .mobile-nav {grid-template-columns:1fr 1fr 92px 1fr 1fr}
+  .mobile-nav [data-view="library"] {grid-column:4}
+  #view-words .tools {gap:6px}
+  #view-words .tools .search {min-width:0;flex:1}
+  #wordTabs {margin:-10px 0 12px}
+  #wordTabs button {min-height:44px}
+  #wordTabs button[aria-pressed=true] {flex:1}
+  #wordTabs button[aria-pressed=true] span {display:none}
+  #wordTabs .icon {width:20px;height:20px}
+  [data-dense-cards=true] .recipe-grid {gap:10px 6px}
+  .recipe-hero .library-title h2 {font-size:19px}
+  .recipe-hero .tools {gap:3px}
+  .recipe-hero {grid-template-columns:clamp(60px,22vw,86px) minmax(0,1fr);gap:10px}
+  .recipe-hero img,.recipe-hero-placeholder {width:100%}
+  .picker-actions .secondary {min-height:42px;padding:6px 9px}
+  #generationDock {z-index:41;left:50%;right:auto;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom,0px));border-radius:22px}
+  #generationDock button {padding:8px 10px;font-size:13px;gap:4px}
+  #generateBtn {width:88px;border-radius:22px}
+  #generateBtn .dock-short {display:inline}
+  #generateBtn span[aria-live] {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  .queue-actions {position:absolute;bottom:64px;left:50%;transform:translateX(-50%)}
+  .toast {bottom:calc(84px + env(safe-area-inset-bottom,0px))}
+  body:has(.queue-actions button:not([hidden])) .toast {bottom:calc(132px + env(safe-area-inset-bottom,0px))}
+  .content {padding-bottom:calc(136px + env(safe-area-inset-bottom,0px))}
+  [data-keyboard-open=true] #generationDock {bottom:calc(100dvh - var(--nai-viewport-height,100dvh) - var(--nai-viewport-top,0px) + 6px)}
+
+  :is(#recipeDialog,#wordEditorDialog,#characterEditorDialog) {
+    --visible-height:var(--nai-viewport-height,100dvh);
+    inset:var(--nai-viewport-top,0px) 0 auto;
+    width:min(90vw,460px);height:auto;max-height:76vh;max-height:calc(var(--visible-height) * .76);
+    margin:calc(var(--visible-height) * .12) auto 0;scroll-padding-block:60px 74px;
+  }
+  [data-keyboard-open=true] :is(#recipeDialog,#wordEditorDialog,#characterEditorDialog) {margin-top:8px;max-height:calc(var(--visible-height) - 16px)}
+  :is(#recipeDialog,#wordEditorDialog,#characterEditorDialog) form:is(.dialog-inner,.word-form,.character-form) {padding:0 15px;border:0}
+  :is(#recipeDialog,#wordEditorDialog,#characterEditorDialog) :is(.section-head,.dialog-head) {position:sticky;top:0;z-index:3;background:var(--bg);display:flex;align-items:center;margin:0;padding:5px 0;min-height:52px;border-bottom:1px solid var(--line)}
+  #recipeDialog .dialog-head>div {display:flex;align-items:center}
+  :is(#recipeDialog,#wordEditorDialog,#characterEditorDialog) h2 {font-size:17px}
+  :is(#recipeDialog,#wordEditorDialog,#characterEditorDialog) .field {margin-top:12px;min-width:0}
+  :is(#recipeDialog,#wordEditorDialog,#characterEditorDialog) .field-top {margin:0;min-height:28px}
+  :is(#recipeDialog,#wordEditorDialog,#characterEditorDialog) :is(input:not([type=checkbox]),select,textarea) {padding:8px 9px;min-height:39px;line-height:1.4}
+  :is(#recipeDialog,#wordEditorDialog,#characterEditorDialog) textarea {height:76px}
+  :is(#recipeDialog,#wordEditorDialog,#characterEditorDialog) .row-2 {grid-template-columns:repeat(2,minmax(0,1fr));gap:0 10px}
+  :is(#recipeDialog,#wordEditorDialog,#characterEditorDialog) :is(.dialog-actions,.form-actions) {position:sticky;bottom:0;z-index:2;margin:14px 0 0;padding:9px 0;display:flex;flex-direction:row;gap:8px;background:var(--bg);border-top:1px solid var(--line)}
+  :is(#recipeDialog,#wordEditorDialog,#characterEditorDialog) :is(.dialog-actions,.form-actions) button {flex:1;min-height:42px;padding:8px}
+}
+
+/* Touch highlight belongs to the browser, independent of the current theme. */
+* {-webkit-tap-highlight-color:transparent}
+@media (hover:none), (pointer:coarse) {
+  .mobile-nav .nav-btn:hover,#wordTabs button:hover {background:transparent}
+}
+#activeRecipeHint,#modelHelp,#promptOrderHelp,.field-note,.import-note,:not(#clearDataDialog)>.dialog-inner>.dialog-head p:not([role=status],#imageDialogMeta,#importStatus,#batchAuthorSummary),
+.section-head>span:not([id]),.page-head p,.empty-stage>span,.empty>div>span,.theme-option b+span,
+.security-note,.endpoint-hint:not([role=status]),.adapter-limit-note,.backup-note,.backup-mode small,.vibe-note,
+.character-link-state:has(#clearCharacterLinks[hidden]) {display:none}
+.image-dialog-meta-row {flex-wrap:wrap}
+#recipeOptions .row-2 {align-items:stretch}
+#recipeOptions .row-2>.field {display:flex;flex-direction:column;min-width:0;justify-content:flex-end}
+#recipeOptions .row-2 :is(label,.field-top) {line-height:1.4;min-height:0;margin:0}
+#recipeOptions .row-2 :is(input,select) {width:100%;min-width:0;height:42px;margin:6px 0 0}
+#recipeOptions #recipeNote {height:64px}
+#characterLayout:has(#characterInspector[hidden]) {grid-template-columns:minmax(0,1fr)}
+#characterInspector .character-prompt {display:block;overflow-wrap:anywhere;white-space:pre-wrap;max-height:none}
+#characterInspector .character-actions {display:flex;flex-wrap:wrap}
+#characterInspector .character-card {padding:0 0 12px;border:0}
+#imageDialog .dialog-head>div:first-child {flex:1;min-width:0}
+#imageDialog[aria-busy=true] #imageFavorite {visibility:hidden}
+#imageFavorite {flex-shrink:0}
+#characterInspector .recipe-image img:not([src]) {visibility:hidden}
+#generateBtn {touch-action:none;user-select:none;-webkit-user-select:none;box-shadow:0 3px 12px rgb(0 0 0 / .14)}
+#generationDock[data-moved] {transform:none;right:auto;bottom:auto;left:var(--dock-left);top:var(--dock-top)}
+#generationDock[data-moved] .queue-actions {position:absolute;bottom:calc(100% + 6px);left:var(--queue-left);transform:none}
+#generationDock[data-moved][data-below] .queue-actions {top:calc(100% + 6px);bottom:auto}
+#generationDock .secondary {background:var(--input);border:1px solid var(--line-hi)}
+#generateBtn.dragging {cursor:grabbing}
+@media(max-width:760px), (max-width:1100px) and (pointer:coarse) {
+  body:has(#generationDock[data-moved]) .mobile-nav {grid-template-columns:repeat(4,1fr)}
+  body:has(#generationDock[data-moved]) .mobile-nav [data-view="library"] {grid-column:auto}
+  #recipeOptions .row-2 :is(input,select) {padding-inline:6px;font-size:13px}
+  #view-gallery>.tools .search:focus-within {min-width:44px}
+
+}
+
+/* Compact recipe tools keep the native sort menu and its keyboard controls. */
+#view-gallery>.tools {gap:14px}
+#view-gallery>.tools .flat-tool {width:36px;min-width:0;flex:0 0 36px}
+.recipe-sort {position:relative}
+.recipe-sort:focus-within {outline:2px solid var(--signal)}
+.recipe-sort #gallerySort {position:absolute;inset:0;width:100%;height:100%;min-height:0;min-width:0;padding:0;opacity:0;cursor:pointer;font-size:14px}
+#themeOptions {grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+#themeOptions button {display:flex;justify-content:center;align-items:center;gap:8px;padding:9px 2px;min-width:0}
+#themeOptions button>span {margin:0;font-size:12px;white-space:nowrap;color:var(--ink)}
+#themeOptions .theme-swatch {width:24px;height:24px;box-shadow:inset 0 0 0 1px var(--line)}
+#backupForm .backup-modes {grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#backupForm .backup-modes label,#pickExport {display:flex;align-items:center;justify-content:center;gap:6px;padding:10px 2px;font-size:14px;min-width:0}
+#backupForm .backup-modes input {margin:0}
+#pickExport[aria-pressed=true] {color:var(--signal);border-color:var(--signal);background:var(--lift)}
+#pickImport {margin-bottom:14px}
+#backupPicker {width:min(940px,96vw);max-width:100vw;height:min(810px,94dvh);max-height:100dvh;overflow:hidden}
+#backupPicker .dialog-inner {display:flex;flex-direction:column;gap:14px;height:100%;max-height:none;overflow:hidden}
+#backupPicker .dialog-head {margin:0;padding:0;border:none;align-items:center}
+#backupPicker button {white-space:nowrap}
+#pickTabs,.pick-tools,.pick-pages,.pick-footer,.pick-tools label {display:flex;align-items:center;gap:10px}
+#pickTabs {border-bottom:1px solid var(--line);flex:none;gap:0}
+#pickTabs button,.pick-pages button,#pickAll {background:none;border:0;padding:9px 12px;cursor:pointer;color:var(--muted);font-size:14px}
+#pickTabs button {border-bottom:2px solid transparent;flex:1;min-width:0}
+#pickTabs [aria-pressed=true] {color:var(--ink);border-color:var(--signal);font-weight:600}
+#pickAll,.pick-pages button:enabled {color:var(--signal)}
+#backupPicker button:disabled {opacity:.45;cursor:default}
+.pick-tools .search {position:relative;flex:1;min-width:0}
+.pick-tools input[type=search],.pick-tools select {height:42px;min-height:42px;margin:0}
+.pick-tools input[type=search] {width:100%;min-width:0;padding-left:34px;background:transparent;border:0;border-bottom:1px solid var(--line);border-radius:0}
+.pick-tools .search svg {position:absolute;left:9px;color:var(--muted);top:50%;transform:translateY(-50%);pointer-events:none}
+.pick-tools select {width:130px}
+.pick-tools label {font-size:13px;white-space:nowrap;gap:4px}
+#backupPicker input[type=checkbox] {accent-color:var(--signal);width:18px;height:18px;margin:0;cursor:pointer}
+#pickGrid {flex:1;min-height:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-content:start;gap:18px 14px;overflow:auto;overscroll-behavior:contain;color:var(--muted);font-size:13px}
+.pick-card {display:block;position:relative;min-width:0;cursor:pointer}
+.pick-cover {position:relative;display:flex;align-items:center;justify-content:center;aspect-ratio:3/4;overflow:hidden;padding:12px;overflow-wrap:anywhere;background:var(--input);font-size:12px}
+.pick-cover img {position:absolute;inset:0;object-fit:cover;width:100%;height:100%}
+.pick-card b,.pick-card small {display:block;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+.pick-card b {font-size:14px;font-weight:500;margin:7px 0 2px;color:var(--ink)}
+.pick-card:has(:checked) .pick-cover {outline:2px solid var(--signal);outline-offset:-2px}
+#pickGrid .pick-card input {position:absolute;right:7px;top:7px;width:20px;height:20px;box-shadow:0 0 0 2px white,0 1px 6px #0004}
+.pick-pages {justify-content:center;font-size:13px;color:var(--muted)}
+.pick-footer {border-top:1px solid var(--line);padding-top:14px}
+.pick-footer button {width:auto;flex:none}
+#pickCount {margin-right:auto;font-size:14px;overflow-wrap:anywhere}
+@media(max-width:760px), (max-width:1100px) and (pointer:coarse) {
+  #view-gallery>.tools {gap:0}
+  #view-gallery>.tools .flat-tool {width:clamp(35px,10vw,40px);flex-basis:clamp(35px,10vw,40px)}
+  #themeOptions {gap:5px}
+  #themeOptions button {flex-direction:column;gap:4px;padding:6px 0}
+  #themeOptions .theme-swatch {width:28px;height:16px}
+  #backupForm .backup-modes label,#pickExport {font-size:12px;gap:3px;white-space:nowrap}
+  #backupForm .backup-modes input {width:14px;height:14px}
+  #backupPicker {width:100vw;top:var(--nai-viewport-top,0px);height:var(--nai-viewport-height,100dvh);border:0}
+  #backupPicker .dialog-inner {gap:9px;padding:12px 14px calc(12px + env(safe-area-inset-bottom,0px))}
+  #pickTabs button {font-size:12px;padding:10px 0}
+  #pickGrid {grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 8px}
+  .pick-tools {gap:7px}
+  .pick-tools .search svg {left:6px}
+  .pick-tools input[type=search] {padding-left:27px}
+  .pick-tools select {width:85px;padding-inline:4px;font-size:12px}
+  .pick-tools input[type=search] {padding-right:2px}
+  .pick-tools label,#pickAll,#pickCount {font-size:12px;padding:0}
+  .pick-footer {gap:6px;padding-top:9px}
+  .pick-footer button {padding:10px 14px}
+  .pick-cover {font-size:11px;padding:7px}
+  .pick-card b {font-size:13px}
+  #gallerySearch {padding-left:30px}
+  #view-gallery>.tools .search .icon {left:6px}
+}
+@media(max-width:360px){
+  #view-gallery>.tools .search:focus-within .icon {visibility:hidden}
+  #view-gallery>.tools .search:focus-within input {padding-left:4px}
+  #backupForm .backup-modes {gap:4px}
+  #backupForm .backup-modes input {width:12px;height:12px}
+  #pickTabs button {font-size:11px}
+  .pick-tools {gap:4px}
+  .pick-footer button {padding:9px}
+}
+@media(max-height:490px){
+  #backupPicker .dialog-inner {gap:4px;padding-block:4px}
+  #backupPicker .pick-footer {padding-top:4px}
+  #backupPicker .pick-pages button,#pickTabs button {padding-block:4px}
+}
+
+/* Reuse the regular library layout and navigation while choosing an export. */
+.select-export .top-title,.select-export .top-actions,
+.select-export :is([data-folder-move],[data-folder-create],.folder-heading>.flat-tool,.word-actions,.card-use,
+#recipeMultiSelectBtn,#librarySelectBtn,#wordMultiSelectBtn,#galleryNewRecipeBtn,#galleryImportBtn,
+#newCharacterBtn,#newWordBtn,#selectRecipeImages,#importIntoRecipe,#organizeFirst,#moveRecipeFront,#editRecipe,#useRecipe,#favoriteRecipe,.recipe-images-head .tools,
+.inspector-actions,.character-actions,.library-favorite-mark,#emptyImport,#emptyCreate,
+#vibeDialog .vibe-tools,#vibeDialog .vibe-actions,#vibeDialog [data-vibe-pick],#backupDialog .backup-modes) {display:none!important}
+#exportTools {display:flex;width:100%;align-items:center;gap:18px;font-size:14px;white-space:nowrap}
+#exportCount {margin-right:auto;font-weight:600;font-variant-numeric:tabular-nums}
+#exportTools button,#exportTools label {display:inline-flex;justify-content:center;align-items:center;gap:6px;min-height:40px;cursor:pointer;padding:0 4px;background:none;color:var(--ink);border:0;font:inherit}
+#exportTools #exportCancel {color:var(--signal)}
+#exportTools button:hover {background:var(--lift)}
+#exportTools input,.export-check input {accent-color:var(--signal);cursor:pointer;width:18px;height:18px;margin:0;padding:0;min-height:0}
+.select-export:has(#view-create.active) :is(#exportAll,#exportTools label) {display:none}
+.select-export :is(.word-row,.vibe-library-row,.library-image) {position:relative}
+.select-export .word-row,.select-export .vibe-library-row {padding-right:40px}
+.export-check {position:absolute;right:0;top:0;width:38px;height:38px;display:grid;place-items:center;cursor:pointer;z-index:2}
+.export-check input,.export-image-check {width:19px;height:19px;box-shadow:0 0 0 2px white,0 1px 6px #0004;border-radius:2px}
+.export-image-check {position:absolute;right:9px;top:9px;background:white;border:1px solid #7e8188;color:white;display:grid;place-items:center;z-index:1;pointer-events:none}
+.export-image-check svg {visibility:hidden}
+[aria-pressed=true]>.export-image-check {background:var(--signal);border-color:var(--signal);color:var(--bg)}
+[aria-pressed=true]>.export-image-check svg {visibility:visible}
+.select-export :is(.recipe-tile,.word-gallery-card):has(>.export-check input:checked) .recipe-cover,
+.select-export :is(.library-image,.recipe-image)[aria-pressed=true] {outline:2px solid var(--signal);outline-offset:-2px}
+.select-export :is(.word-row,.vibe-library-row):has(>.export-check input:checked) {background:var(--lift)}
+.select-export #generateBtn[aria-disabled=true] {opacity:.65}
+@media(max-width:760px), (max-width:1100px) and (pointer:coarse) {
+  #exportTools {font-size:12px;gap:clamp(4px,2vw,14px)}
+  #exportTools button,#exportTools label {padding:0 2px;gap:4px}
+  #exportTools input {width:15px;height:15px}
+  #exportCount {white-space:normal;line-height:1.35}
+}
+
+/* Compact single-image preview, independent of the other dialogs. */
+#imageDialog {width:min(600px,calc(100vw - 40px));max-height:min(76dvh,680px)}
+#imageDialog .dialog-inner {padding:20px}
+#imageDialog .dialog-head {margin-bottom:14px;padding-bottom:12px;gap:8px}
+#imageDialogTitle {font-size:18px;overflow-wrap:anywhere}
+#imageDialogMeta {font-size:12px;margin:3px 0 0;line-height:1.5}
+#imageDialogPreview {display:block;max-height:41dvh}
+@media(max-width:760px), (max-width:1100px) and (pointer:coarse) {
+  #imageDialog {width:min(600px,calc(100vw - 36px));top:calc(var(--nai-viewport-top,0px) + var(--nai-viewport-height,100dvh) * .09);max-height:calc(var(--nai-viewport-height,100dvh) * .82)}
+  #imageDialog .dialog-inner {padding:14px}
+  #imageDialog .dialog-head {gap:3px;margin-bottom:10px;padding-bottom:10px}
+  #imageDialogTitle {font-size:16px}
+  #imageDialogPreview {max-height:38dvh}
+}

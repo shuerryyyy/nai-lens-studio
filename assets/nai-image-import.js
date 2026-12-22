@@ -79,7 +79,6 @@ function updateImportMode() {
 }
 
 $('importRecipeMode').addEventListener('change', updateImportMode);
-$('importImageBtn').onclick = () => { delete $('imageImportFile').dataset.recipeId; $('imageImportFile').click(); };
 $('galleryImportBtn').onclick = () => { delete $('imageImportFile').dataset.recipeId; $('imageImportFile').click(); };
 $('imageImportFile').onchange = event => {
   const file = event.target.files[0];
