@@ -52,6 +52,8 @@ const fields = [
 
 function toast(message) {
   const element = $('toast');
+  const host = document.querySelector('dialog[open] .editor-scroll')?.closest('dialog') || document.body;
+  if (element.parentNode !== host) host.append(element);
   element.textContent = message;
   element.classList.add('show');
   clearTimeout(toast.timer);
@@ -149,7 +151,11 @@ function shortModel(model = '') {
 
 function showDialog(id) {
   const dialog = $(id);
-  if (!dialog.open) dialog.showModal();
+  if (!dialog.open) {
+    dialog.showModal();
+    const editor = dialog.querySelector('.editor-scroll');
+    if (editor) editor.scrollTop = 0;
+  }
 }
 
 function closeDialog(id) {
@@ -167,6 +173,7 @@ document.querySelectorAll('[data-close-dialog]').forEach(button => {
 document.querySelectorAll('dialog').forEach(dialog => {
   dialog.addEventListener('close', () => {
     if (dialog.open) return;
+    if (dialog.contains($('toast'))) document.body.append($('toast'));
     if (dialog.id === 'imageDialog') {
       imageOpenRequest++;
       dialog.removeAttribute('aria-busy');
@@ -2335,11 +2342,14 @@ $('wordForm').onsubmit = event => {
     positivePrompt: $('wordPositive').value.trim(),
     negativePrompt: $('wordNegative').value.trim()
   } : null;
+  if (!$('wordName').value.trim()) { $('wordName').focus(); toast('请填写词条名称'); return; }
+  if (!bundle && !$('wordContent').value.trim()) { $('wordContent').focus(); toast('请填写词条内容'); return; }
   if (bundle && !bundle.artistPrompt && !bundle.positivePrompt && !bundle.negativePrompt) {
     toast('整套配方至少填写一项');
     return;
   }
-  const list = words();
+  let list;
+  try { list = words(); } catch (error) { toast(error.message); return; }
   const editId = $('wordEditId').value;
   const old = list.find(item => item.id === editId);
   const word = {
@@ -2406,7 +2416,7 @@ $('downloadLatestJpeg').onclick = () => downloadArtworkJpeg(latestArtwork, $('do
 $('gallerySearch').addEventListener('input', debounce(renderRecipes));
 $('gallerySort').addEventListener('change', renderRecipes);
 $('librarySearch').addEventListener('input', debounce(renderImageLibrary));
-$('librarySort').addEventListener('change', () => { saveSettings(); renderImageLibrary(); });
+$('librarySort').addEventListener('change', renderImageLibrary);
 $('characterPrompt').addEventListener('input', () => {
   const value = $('characterPrompt').value;
   const remaining = selectedCharacterIds().filter(id => {

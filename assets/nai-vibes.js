@@ -248,10 +248,9 @@ async function initVibes() {
   for(const id of ['endpoint','apiMode','apiPresetSelect'])$(id).addEventListener('change',()=>{$('vibeProxySupported').checked=false;$('vibeEncodeEndpoint').value='';});
   const updateViewport=()=>{
     const viewport=window.visualViewport;
-    const focused = document.activeElement?.matches('textarea, input:not([type]), input[type="text"], input[type="search"], input[type="url"], input[type="number"], input[type="password"]');
     document.documentElement.style.setProperty('--nai-viewport-height',`${viewport?.height||innerHeight}px`);
     document.documentElement.style.setProperty('--nai-viewport-top',`${viewport?.offsetTop||0}px`);
-    const keyboardOpen = focused && viewport && viewport.scale <= 1.05 && innerHeight - viewport.height >= 120;
+    const keyboardOpen = viewport && viewport.scale <= 1.05 && innerHeight - viewport.height >= 120;
     document.documentElement.dataset.keyboardOpen = String(Boolean(keyboardOpen));
   };
   window.visualViewport?.addEventListener('resize',updateViewport);window.visualViewport?.addEventListener('scroll',updateViewport);

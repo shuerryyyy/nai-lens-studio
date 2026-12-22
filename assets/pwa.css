@@ -27,11 +27,4 @@ html[data-standalone] .mobile-nav { left: var(--safe-left); right: var(--safe-ri
     max-width: calc(100% - var(--safe-left) - var(--safe-right) - 16px);
     max-height: calc(var(--nai-viewport-height, 100dvh) - var(--safe-top) - var(--safe-bottom) - 16px);
   }
-  html[data-standalone] #wordEditorDialog {
-    top: calc(var(--nai-viewport-top, 0px) + var(--safe-top));
-    right: var(--safe-right);
-    height: calc(var(--nai-viewport-height, 100dvh) - var(--safe-top) - var(--safe-bottom));
-    max-height: none;
-    max-width: calc(100% - var(--safe-left) - var(--safe-right));
-  }
 }

@@ -132,16 +132,6 @@ html[data-theme] .recipe-context {background:transparent;border:0;border-bottom:
 .page-head p {font-size:13px;line-height:1.8}
 .tools {gap:14px}
 .tools input,.tools select {background:transparent;border:0;border-bottom:1px solid var(--line);border-radius:0;min-height:44px}
-.library-filter-panel {padding:8px 24px 24px 0;border-right:1px solid var(--line)}
-.library-filter-panel h2 {font-size:13px;color:var(--muted);font-weight:500}
-.library-filter-panel>p {font-size:12px;line-height:1.8;margin-bottom:22px}
-.library-filter-group+.library-filter-group {margin-top:26px;padding-top:22px}
-.library-filter-group h3 {font-size:12px;font-weight:500;margin-bottom:12px;color:var(--muted)}
-.library-filter-list {gap:8px}
-.library-filter {border:0;border-radius:0;padding:9px 0;font-size:14px}
-.library-filter:hover {background:transparent;color:var(--ink)}
-.library-filter.active {border:0;background:transparent;color:var(--signal);font-weight:500}
-.library-filter b {font-weight:400;font-size:12px;color:var(--faint)}
 .library-result-head {margin-bottom:24px}
 .library-result-head h2 {font-size:26px;font-weight:600;letter-spacing:-.02em}
 .library-images {gap:20px}
@@ -272,9 +262,6 @@ html[data-theme] .image-tag-editor {background:var(--input);border:0;border-radi
   .page-head {margin-bottom:26px}
   .page-head h1 {font-size:26px}
   .page-head p {font-size:13px}
-  .library-filter-panel {padding:8px 0 20px;border-right:0}
-  .library-filter {min-height:44px;padding:9px 4px}
-  .library-filter-group+.library-filter-group {margin-top:22px;padding-top:18px}
   .library-result-head {margin-bottom:18px}
   .library-result-head h2 {font-size:22px}
   .library-images {gap:12px}
@@ -410,12 +397,6 @@ html[data-theme] .image-tag-editor {background:var(--input);border:0;border-radi
 #wordEditorDialog .form-actions { padding-bottom:env(safe-area-inset-bottom); }
 #wordEditorDialog .icon-btn { min-width:44px; min-height:44px; }
 #recipeMultiSelectBtn[aria-pressed="true"], #wordMultiSelectBtn[aria-pressed="true"] { background:var(--nav-active); color:var(--signal); }
-@media(max-width:760px), (max-width:1100px) and (pointer:coarse) {
-  #wordEditorDialog { width:100vw; }
-  #wordEditorDialog .word-form { padding:16px; }
-  #wordEditorDialog .section-head { top:-16px; }
-  #wordEditorDialog .row-2 { grid-template-columns:1fr; }
-}
 
 #imageReturnedRecord {margin-top:16px}
 #imageReturnedRecord .returned-record-note {color:var(--muted);font-size:12px;margin:8px 0}
@@ -557,17 +538,25 @@ html[data-theme] .image-tag-editor {background:var(--input);border:0;border-radi
   .toast {bottom:calc(84px + env(safe-area-inset-bottom,0px))}
   body:has(.queue-actions button:not([hidden])) .toast {bottom:calc(132px + env(safe-area-inset-bottom,0px))}
   .content {padding-bottom:calc(136px + env(safe-area-inset-bottom,0px))}
+  dialog[open] #toast {bottom:calc(100dvh - var(--nai-viewport-height,100dvh) - var(--nai-viewport-top,0px) + 76px);max-height:40%;overflow:hidden;overflow-wrap:anywhere}
   [data-keyboard-open=true] #generationDock {bottom:calc(100dvh - var(--nai-viewport-height,100dvh) - var(--nai-viewport-top,0px) + 6px)}
 
   :is(#recipeDialog,#wordEditorDialog,#characterEditorDialog) {
-    --visible-height:var(--nai-viewport-height,100dvh);
-    inset:var(--nai-viewport-top,0px) 0 auto;
-    width:min(90vw,460px);height:auto;max-height:76vh;max-height:calc(var(--visible-height) * .76);
-    margin:calc(var(--visible-height) * .12) auto 0;scroll-padding-block:60px 74px;
+    --visible-height:calc(var(--nai-viewport-height,100dvh) - var(--safe-top,0px) - var(--safe-bottom,0px));
+    --editor-gap:clamp(8px,calc(var(--visible-height) * .08),60px);
+    --editor-limit:calc(var(--visible-height) - 2 * var(--editor-gap));
+    position:fixed;inset:calc(var(--nai-viewport-top,0px) + var(--safe-top,0px)) 0 auto;
+    width:min(92vw,460px);height:auto;max-height:var(--editor-limit);
+    margin:var(--editor-gap) auto 0;padding:0;overflow:hidden;
   }
-  [data-keyboard-open=true] :is(#recipeDialog,#wordEditorDialog,#characterEditorDialog) {margin-top:8px;max-height:calc(var(--visible-height) - 16px)}
-  :is(#recipeDialog,#wordEditorDialog,#characterEditorDialog) form:is(.dialog-inner,.word-form,.character-form) {padding:0 15px;border:0}
-  :is(#recipeDialog,#wordEditorDialog,#characterEditorDialog) :is(.section-head,.dialog-head) {position:sticky;top:0;z-index:3;background:var(--bg);display:flex;align-items:center;margin:0;padding:5px 0;min-height:52px;border-bottom:1px solid var(--line)}
+  [data-keyboard-open=true] :is(#recipeDialog,#wordEditorDialog,#characterEditorDialog) {--editor-gap:8px}
+  :is(#recipeDialog,#wordEditorDialog,#characterEditorDialog) form:is(.dialog-inner,.word-form,.character-form) {
+    display:grid;grid-template-rows:auto minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr);
+    max-height:calc(var(--editor-limit) - 2px);padding:0;margin:0;border:0;
+  }
+  .editor-scroll {min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:0 15px 14px;scroll-padding-block:10px}
+  .editor-scroll :is(input,textarea,select) {scroll-margin-block:6px}
+  :is(#recipeDialog,#wordEditorDialog,#characterEditorDialog) :is(.section-head,.dialog-head) {position:static;background:var(--bg);display:flex;align-items:center;margin:0;padding:4px 15px;min-height:48px;border-bottom:1px solid var(--line)}
   #recipeDialog .dialog-head>div {display:flex;align-items:center}
   :is(#recipeDialog,#wordEditorDialog,#characterEditorDialog) h2 {font-size:17px}
   :is(#recipeDialog,#wordEditorDialog,#characterEditorDialog) .field {margin-top:12px;min-width:0}
@@ -575,7 +564,7 @@ html[data-theme] .image-tag-editor {background:var(--input);border:0;border-radi
   :is(#recipeDialog,#wordEditorDialog,#characterEditorDialog) :is(input:not([type=checkbox]),select,textarea) {padding:8px 9px;min-height:39px;line-height:1.4}
   :is(#recipeDialog,#wordEditorDialog,#characterEditorDialog) textarea {height:76px}
   :is(#recipeDialog,#wordEditorDialog,#characterEditorDialog) .row-2 {grid-template-columns:repeat(2,minmax(0,1fr));gap:0 10px}
-  :is(#recipeDialog,#wordEditorDialog,#characterEditorDialog) :is(.dialog-actions,.form-actions) {position:sticky;bottom:0;z-index:2;margin:14px 0 0;padding:9px 0;display:flex;flex-direction:row;gap:8px;background:var(--bg);border-top:1px solid var(--line)}
+  :is(#recipeDialog,#wordEditorDialog,#characterEditorDialog) :is(.dialog-actions,.form-actions) {position:static;margin:0;padding:8px 15px;display:flex;flex-direction:row;gap:8px;background:var(--bg);border-top:1px solid var(--line)}
   :is(#recipeDialog,#wordEditorDialog,#characterEditorDialog) :is(.dialog-actions,.form-actions) button {flex:1;min-height:42px;padding:8px}
 }
 
