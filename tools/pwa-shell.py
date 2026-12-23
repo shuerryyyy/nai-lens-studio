@@ -34,6 +34,17 @@ def shell_file(url):
     return ROOT / path
 
 
+def version_assets(html):
+    """Give each local script and stylesheet a fresh URL only when its bytes change."""
+    def version(match):
+        url = match["url"]
+        digest = hashlib.sha256(shell_file(url).read_bytes()).hexdigest()[:16]
+        return f'{match["attr"]}="{url}?v={digest}"'
+
+    return re.sub(r'(?P<attr>src|href)="(?P<url>\./assets/[\w.-]+\.(?:js|css))(?:\?v=[\w.-]+)?"',
+                  version, html)
+
+
 def generate():
     links = ShellLinks()
     links.feed((ROOT / "index.html").read_text(encoding="utf-8"))
@@ -62,6 +73,13 @@ if __name__ == "__main__":
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
     output = ROOT / "pwa-shell.js"
+    index = ROOT / "index.html"
+    html = index.read_bytes().decode("utf-8")
+    versioned = version_assets(html)
+    if html != versioned:
+        if args.check:
+            parser.exit(1, "Asset URLs are stale. Run python3 tools/pwa-shell.py\n")
+        index.write_bytes(versioned.encode("utf-8"))
     expected = generate().encode()
     if args.check:
         if not output.exists() or output.read_bytes() != expected:

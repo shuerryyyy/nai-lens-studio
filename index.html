@@ -8,16 +8,16 @@
 <meta name="theme-color" content="#ffffff">
 <title>NAI 镜头台 · NovelAI 生图与提示词档案</title>
 <script>try{document.documentElement.dataset.theme=localStorage.getItem('nai_studio_theme_v1')||'studio'}catch{document.documentElement.dataset.theme='studio'}</script>
-<script src="./assets/jszip.min.js"></script>
-<link rel="stylesheet" href="./assets/nai-base.css">
-<link rel="stylesheet" href="./assets/flat-ui.css">
+<script src="./assets/jszip.min.js?v=acc7e41455a80765"></script>
+<link rel="stylesheet" href="./assets/nai-base.css?v=4278afff42666cc7">
+<link rel="stylesheet" href="./assets/flat-ui.css?v=33f8f9b68bc1d964">
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="NAI 镜头台">
 <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="./assets/pwa.css">
+<link rel="stylesheet" href="./assets/pwa.css?v=dbe7d609c4b77724">
 </head>
 <body>
 <!--
@@ -188,6 +188,8 @@ FORM: 动画制作曝光表，候选方向第 6，seed 350de12c；状态变化�
 </div><div class="dialog-actions"><button class="secondary" type="button" data-close-dialog="recipeDialog">取消</button><button class="primary" id="saveRecipeBtn" type="submit">保存配方</button></div></form></dialog>
 <dialog class="dialog" id="pickerDialog"><div class="dialog-inner"><div class="dialog-head"><div><h2 id="pickerTitle">从库中选择</h2><p id="pickerHelp">“替换”会清空当前字段，“追加”会接在现有内容后。</p></div><button class="icon-btn" type="button" data-close-dialog="pickerDialog" aria-label="关闭">×</button></div><div class="picker-search search"><label class="sr-only" for="pickerSearch">搜索库内容</label><svg class="icon"><use href="#i-search"/></svg><input id="pickerSearch"></div><div class="picker-list" id="pickerList"></div><div class="picker-actions" id="pickerMultiActions" hidden><span id="pickerSelectedCount" class="picker-multi-note" role="status"></span><button type="button" class="secondary" id="replaceCharactersBtn">替换</button><button type="button" class="primary" id="appendCharactersBtn">追加</button></div></div></dialog>
 
+<!-- Cached v2.32.8 binds this before all gallery actions. Keep it outside the visible toolbar. -->
+<button type="button" id="imageCopyAll" hidden disabled style="display:none"></button>
 <dialog class="dialog" id="imageDialog"><div class="dialog-inner"><div class="dialog-head"><h2 id="imageDialogTitle">图片记录</h2><button class="icon-btn flat-tool" id="imageFavorite" aria-label="收藏图片" type="button"><svg class="icon"><use href="#i-star"/></svg></button><button class="icon-btn" type="button" data-close-dialog="imageDialog" aria-label="关闭">×</button><div class="image-dialog-meta-row"><p id="imageDialogMeta"></p><span id="imageDialogOrder"></span></div></div><img class="image-dialog-preview" id="imageDialogPreview" alt="图片预览"><div class="image-parameter-strip" id="imageParameterStrip"></div><div class="image-prompt-details" id="imagePromptDetails"></div><section class="image-prompt-row" id="imageReturnedRecord"></section><div class="image-tag-editor"><div class="field"><label for="imageTags">图片标签 </label><input id="imageTags"></div><button class="secondary" id="saveImageTags" type="button">保存图片标签</button></div><div class="image-actions"><button class="secondary" id="imageMove" type="button">更换关联配方</button><button class="secondary" id="imageSetCover" type="button">设为配方封面</button><button class="primary" id="imageReuse" type="button">带回创作台再生成</button><button class="secondary" id="imageDownload" type="button">下载原图</button><button class="secondary" id="imageDownloadJpeg" type="button">下载 JPG 分享版</button><button class="danger-btn" id="imageDelete" type="button">删除这张图片</button></div></div></dialog>
 <dialog class="dialog" id="backupPicker" aria-labelledby="pickTitle">
   <div class="dialog-inner">
@@ -225,21 +227,21 @@ FORM: 动画制作曝光表，候选方向第 6，seed 350de12c；状态变化�
 <dialog class="dialog" id="clearDataDialog"><div class="dialog-inner"><div class="dialog-head"><div><h2>确认清除全部数据</h2><p>这个操作无法撤销。图片、配方、人物、散词、API 预设和本机设置都会被删除。</p></div><button class="icon-btn" type="button" data-close-dialog="clearDataDialog" aria-label="关闭">×</button></div><div class="field"><label for="clearDataConfirm">请输入“清空全部”继续</label><input id="clearDataConfirm" autocomplete="off"></div><label class="check"><input id="clearDataBackupCheck" type="checkbox">我已确认重要数据已经备份</label><div class="dialog-actions"><button class="secondary" type="button" data-close-dialog="clearDataDialog">取消</button><button class="danger-btn" id="confirmClearData" type="button" disabled>永久清除</button></div></div></dialog>
 <div class="toast" id="toast" role="status"></div>
 <script>window.addEventListener('error',event=>document.documentElement.dataset.jsError=event.message);window.addEventListener('unhandledrejection',event=>document.documentElement.dataset.jsError=String(event.reason?.message||event.reason));</script>
-<script src="./assets/nai-adapters.js"></script>
-<script src="./assets/nai-studio.js" onerror="document.documentElement.dataset.jsError='无法加载主程序'"></script>
-<script src="./assets/nai-storage.js"></script>
-<script src="./assets/nai-image-metadata.js"></script>
-<script src="./assets/nai-generation.js"></script>
-<script src="./assets/nai-backup.js"></script>
-<script src="./assets/nai-backup-export.js"></script>
-<script src="./assets/nai-vibes.js"></script>
-<script src="./assets/nai-image-import.js"></script>
-<script src="./assets/nai-features.js"></script>
-<script src="./assets/nai-word-gallery.js"></script>
-<script src="./assets/flat-controls.js"></script>
-<script src="./assets/nai-thumbnails.js"></script>
-<script src="./assets/nai-boot.js"></script>
+<script src="./assets/nai-adapters.js?v=9aad567873921e0e"></script>
+<script src="./assets/nai-studio.js?v=94c3ae41617ee1fa" onerror="document.documentElement.dataset.jsError='无法加载主程序'"></script>
+<script src="./assets/nai-storage.js?v=4def35beb6996663"></script>
+<script src="./assets/nai-image-metadata.js?v=94da4ab3c84be6bb"></script>
+<script src="./assets/nai-generation.js?v=1d1ccbc20b4c7213"></script>
+<script src="./assets/nai-backup.js?v=cb8bd6cb4f53b329"></script>
+<script src="./assets/nai-backup-export.js?v=6745246d192ea82e"></script>
+<script src="./assets/nai-vibes.js?v=a80da241b18efed0"></script>
+<script src="./assets/nai-image-import.js?v=5925cdbcb51a1e87"></script>
+<script src="./assets/nai-features.js?v=c83e92e462d44586"></script>
+<script src="./assets/nai-word-gallery.js?v=366b5f547f2a2725"></script>
+<script src="./assets/flat-controls.js?v=58c9a12015af112b"></script>
+<script src="./assets/nai-thumbnails.js?v=bccf5f8ab96def5b"></script>
+<script src="./assets/nai-boot.js?v=b62f4ac89a8f24c2"></script>
 
-<script src="./assets/pwa.js"></script>
+<script src="./assets/pwa.js?v=eae5a6a783bbd59e"></script>
 </body>
 </html>

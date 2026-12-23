@@ -43,7 +43,7 @@
 
 ### 下载单文件版
 
-[下载 v2.32.9 单文件版](download/nai-lens-studio-v2.32.9-standalone.html)
+[下载 v2.32.10 单文件版](download/nai-lens-studio-v2.32.10-standalone.html)
 
 下载后直接用浏览器打开即可。单文件版已经内嵌主程序、ZIP 解析组件和标题字体，适合保存到电脑或发送到手机使用。
 
@@ -242,7 +242,7 @@ licenses/                          第三方许可证
 
 ### PWA 发布与测试
 
-在线版由 GitHub Pages 从仓库静态文件部署，PWA 资源、启动地址和作用域使用相对路径。更新在线版的 HTML、脚本、样式、字体、图标或 Manifest 后，执行 `python3 tools/pwa-shell.py` 并将生成的 `pwa-shell.js` 与对应改动一起提交。可用 `python3 tools/pwa-shell.py --check` 检查清单。下载目录中的独立 HTML 是独立发布产物。
+在线版由 GitHub Pages 从仓库静态文件部署，PWA 资源、启动地址和作用域使用相对路径。更新在线版的 HTML、脚本、样式、字体、图标或 Manifest 后，执行 `python3 tools/pwa-shell.py`，脚本会按文件内容更新 `index.html` 中的脚本和样式地址。将 `index.html`、`pwa-shell.js` 与对应改动一起提交。可用 `python3 tools/pwa-shell.py --check` 检查清单。下载目录中的独立 HTML 是独立发布产物。
 
 离线清单包含发布文件及其 SHA-256 校验值。安装时若遇到文件缺失或 Pages 尚在切换版本，正在使用的版本仍可用，浏览器下次联网检查时会重试。新版在旧页面退出后启用。离线缓存与图库、配方、人物及散词使用的本地存储独立。
 

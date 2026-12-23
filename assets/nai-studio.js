@@ -1871,13 +1871,29 @@ async function openImageDialog(item) {
   const recipe = recipesCache.find(value => value.id === item.recipeId);
   $('imageDialogTitle').textContent = item.title || '图片记录';
   $('imageDialogMeta').textContent = `${recipe?.name || '未关联配方'} · ${recordTimeText(item, item.imported ? '导入时间' : '生成时间')}`;
-  const order = promptOrder.forArtwork(item);
-  const orderLabel = order && !promptOrder.valid(item.promptOrder) ? '当时词序（还原）' : '当时词序';
-  $('imageDialogOrder').textContent = `${orderLabel} · ${order ? promptOrder.describe(order) : '未记录'}`;
   if (imagePreviewUrl) URL.revokeObjectURL(imagePreviewUrl);
   imagePreviewUrl = URL.createObjectURL(item.blob);
   $('imageDialogPreview').src = imagePreviewUrl;
-  $('imageTags').value = (item.tags || []).join(', ');
+  $('imageTags').value = (Array.isArray(item.tags) ? item.tags : splitTags(item.tags)).join(', ');
+  // Bind the current artwork before rendering optional metadata and prompt controls.
+  bindImageActions(item, recipe);
+  try {
+    renderImageDetails(item);
+  } catch (error) {
+    // Never leave the previous artwork's prompt text or copy handlers on screen.
+    $('imageDialogOrder').textContent = '';
+    $('imageParameterStrip').textContent = '';
+    $('imagePromptDetails').textContent = '部分图片资料无法显示，仍可下载原图。';
+    console.warn('图片详情显示失败', error);
+  }
+  showDialog('imageDialog');
+  void showReturnedImageValues(item);
+}
+
+function renderImageDetails(item) {
+  const order = promptOrder.forArtwork(item);
+  const orderLabel = order && !promptOrder.valid(item.promptOrder) ? '当时词序（还原）' : '当时词序';
+  $('imageDialogOrder').textContent = `${orderLabel} · ${order ? promptOrder.describe(order) : '未记录'}`;
   const people = artworkCharacterNames(item);
   const recorded = item.imported && item.rawMetadata?.parsed
     ? reportedImageValues({ text: { metadata: item.rawMetadata.parsed } }) : item;
@@ -1898,6 +1914,9 @@ async function openImageDialog(item) {
   ];
   $('imagePromptDetails').innerHTML = promptRows.map(([label, value], index) => `<section class="image-prompt-row"><header><b>${label}${index === 4 ? (item.imported === false ? '（当时填写）' : '（档案保存）') : ''}</b><button type="button" class="copy-btn" data-image-prompt-copy="${index}" aria-label="复制${label}" ${value ? '' : 'disabled'}>${icon('copy')}</button></header><p>${escapeHTML(value || '—')}</p></section>`).join('');
   $('imagePromptDetails').querySelectorAll('[data-image-prompt-copy]').forEach(button => button.onclick = () => copyText(promptRows[Number(button.dataset.imagePromptCopy)][1] || '', button));
+}
+
+function bindImageActions(item, recipe) {
   $('imageSetCover').disabled = !recipe;
   $('imageMove').onclick = () => { batchMoveActive = false; $('moveRecipeSelect').value = item.recipeId || ''; showDialog('moveDialog'); };
   $('saveImageTags').onclick = async () => {
@@ -1952,12 +1971,16 @@ async function openImageDialog(item) {
     } catch (error) { toast(error.message); }
     finally { star.disabled = false; }
   };
-  $('imageReuse').onclick = () => { reuseArtwork(item); closeDialog('imageDialog'); };
+  $('imageReuse').onclick = () => {
+    try {
+      reuseArtwork(item);
+      closeDialog('imageDialog');
+      switchView('create');
+    } catch (error) { toast(`无法带回创作台：${error.message}`); }
+  };
   $('imageDownload').onclick = () => downloadArtwork(item);
   $('imageDownloadJpeg').onclick = () => downloadArtworkJpeg(item, $('imageDownloadJpeg'));
   $('imageDelete').onclick = () => deleteArtwork(item).catch(error => toast(error.message));
-  showDialog('imageDialog');
-  void showReturnedImageValues(item);
 }
 
 async function moveArtworkRecords(items, targetRecipeId) {
@@ -2131,7 +2154,7 @@ function reuseArtwork(item) {
     else if (key === 'steps') manualSteps = null;
   });
   if (typeof item.baseNegativePrompt === 'string') $('negativePrompt').value = item.baseNegativePrompt;
-  $('tags').value = (item.tags || []).join(', ');
+  $('tags').value = (Array.isArray(item.tags) ? item.tags : splitTags(item.tags)).join(', ');
   setSelectedCharacterIds(inferredArtworkCharacterIds(item));
   $('transparentBg').checked = Boolean(item.transparentBg);
   $('varietyPlus').checked = item.varietyPlus === true;
