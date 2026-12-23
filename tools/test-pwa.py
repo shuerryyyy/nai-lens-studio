@@ -59,19 +59,23 @@ def import_backup(page, data):
 
 def verify_records(page):
     records = page.evaluate("""async () => {
-      const [artwork] = await dbAll('artworks');
-      const [recipe] = await dbAll('recipes');
-      const [folder] = await dbAll('collections');
-      const [vibe] = await dbAll('vibes');
-      const [character] = characters();
-      const [word] = words();
+      const readAll = typeof StudioStorage === 'undefined' ? dbAll : StudioStorage.dbAll;
+      const readPeople = typeof Characters === 'undefined' ? characters : Characters.characters;
+      const readWords = typeof Words === 'undefined' ? words : Words.words;
+      const readPresets = typeof Settings === 'undefined' ? apiPresets : Settings.apiPresets;
+      const [artwork] = await readAll('artworks');
+      const [recipe] = await readAll('recipes');
+      const [folder] = await readAll('collections');
+      const [vibe] = await readAll('vibes');
+      const [character] = readPeople();
+      const [word] = readWords();
       return {
-        counts: [(await dbAll('artworks')).length, (await dbAll('recipes')).length, characters().length, words().length],
+        counts: [(await readAll('artworks')).length, (await readAll('recipes')).length, readPeople().length, readWords().length],
         names: [recipe.name, character.name, word.name, folder.name, vibe.name],
         links: [artwork.recipeId === recipe.id, artwork.characterIds.includes(character.id),
                 artwork.exampleWordIds.includes(word.id), artwork.folderId === folder.id],
         png: Array.from(new Uint8Array(await artwork.blob.arrayBuffer())),
-        credentials: [Boolean(document.querySelector('#token').value), apiPresets().length]
+        credentials: [Boolean(document.querySelector('#token').value), readPresets().length]
       };
     }""")
     assert records["counts"] == [1, 1, 1, 1], records
@@ -84,6 +88,9 @@ def verify_records(page):
 def open_app(page, url):
     page.goto(url)
     page.wait_for_function("document.documentElement.dataset.stage === 'ready'")
+    notice = page.get_by_role("button", name="知道了", exact=True)
+    if notice.is_visible():
+        notice.click()
 
 
 def install_worker(page):
@@ -92,9 +99,9 @@ def install_worker(page):
     page.wait_for_function("navigator.serviceWorker.controller && document.documentElement.dataset.stage === 'ready'")
 
 
-def exercise(browser, engine, url, fixture):
-    context = browser.new_context(accept_downloads=True)
-    # Start with the previous release at the same origin, then publish the new files.
+def exercise(browser, context, engine, url, fixture):
+    context.set_default_timeout(12000)
+    # Start with the pre-PWA release at the same origin, then publish the new files.
     page = context.new_page()
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -106,8 +113,7 @@ def exercise(browser, engine, url, fixture):
       document.getElementById('token').value = 'synthetic-token-for-tests';
       saveSettings();
     }""")
-    for name in ("index.html", "assets/nai-generation.js", "assets/nai-vibes.js"):
-        shutil.copyfile(ROOT / name, fixture / name)
+    shutil.copyfile(ROOT / "index.html", fixture / "index.html")
     open_app(page, url)
     install_worker(page)
     assert verify_records(page)["credentials"][0]
@@ -115,7 +121,8 @@ def exercise(browser, engine, url, fixture):
         cdp = context.new_cdp_session(page)
         manifest = cdp.send("Page.getAppManifest")
         assert not manifest["errors"] and manifest["data"], manifest
-        assert cdp.send("Page.getInstallabilityErrors")["installabilityErrors"] == []
+        install_errors = cdp.send("Page.getInstallabilityErrors")["installabilityErrors"]
+        assert install_errors == [], install_errors
         assert json.loads(manifest["data"])["display"] == "standalone"
     print("PASS  Pages scope, offline worker, existing same-origin data and Chromium manifest check where available")
 
@@ -159,7 +166,7 @@ def exercise(browser, engine, url, fixture):
     isolated = browser.new_context(accept_downloads=True)
     target = isolated.new_page()
     open_app(target, url)
-    assert target.evaluate("Promise.all([dbAll('artworks'), dbAll('recipes')]).then(stores => stores.every(store => !store.length))")
+    assert target.evaluate("Promise.all([StudioStorage.dbAll('artworks'), StudioStorage.dbAll('recipes')]).then(stores => stores.every(store => !store.length))")
     import_backup(target, backup)
     import_backup(target, backup)
     assert verify_records(target)["credentials"] == [False, 0]
@@ -199,14 +206,21 @@ def exercise(browser, engine, url, fixture):
     page.wait_for_function("document.getElementById('pwaOffline').textContent.includes('新版已就绪')")
     assert other.title() == original_title
     assert page.title() == original_title
+    observer = context.new_page()
+    observer.goto(url.removesuffix("nai-lens-studio/"))
     other.close()
     page.close()
+    # Client shutdown and activation do not happen in the same browser task.
+    observer.wait_for_function("""async scope => {
+      const registration = await navigator.serviceWorker.getRegistration(scope);
+      return registration?.active?.state === 'activated' && !registration.waiting;
+    }""", arg=url)
+    observer.close()
     page = context.new_page()
     open_app(page, url)
     page.wait_for_function("document.title.includes('PWA update')")
     verify_records(page)
     assert page.evaluate("(async () => (await caches.keys()).filter(name => name.startsWith('nai-lens-shell:')).length)()") == 1
-    context.close()
     print("PASS  mixed-release rejection, waiting update, activation, obsolete shell cleanup")
 
 
@@ -258,9 +272,8 @@ def main():
         fixture = Path(temporary) / "nai-lens-studio"
         shutil.copytree(ROOT, fixture, ignore=shutil.ignore_patterns(".git", "screenshots"))
         if not args.smoke_only:
-            for name in ("index.html", "assets/nai-generation.js", "assets/nai-vibes.js"):
-                previous = subprocess.check_output(["git", "show", f"v2.32.2:{name}"], cwd=ROOT)
-                (fixture / name).write_bytes(previous)
+            # Serve the complete pre-PWA build at this origin before upgrading.
+            shutil.copyfile(ROOT / "download/nai-lens-studio-v2.32.2-standalone.html", fixture / "index.html")
         server = ThreadingHTTPServer(("127.0.0.1", 0), partial(StaticServer, directory=temporary))
         Thread(target=server.serve_forever, daemon=True).start()
         url = f"http://127.0.0.1:{server.server_port}/nai-lens-studio/"
@@ -282,11 +295,19 @@ def main():
                 context.close()
                 print("PASS  shell starts when the HTTP server cannot respond")
             else:
-                exercise(browser, args.engine, url, fixture)
+                # Chrome disables installation in private contexts. Isolate a normal profile instead.
+                profile = Path(temporary) / "browser-profile"
+                context = getattr(playwright, args.engine).launch_persistent_context(
+                    profile, accept_downloads=True, **options
+                )
+                try:
+                    exercise(browser, context, args.engine, url, fixture)
+                finally:
+                    context.close()
             mobile(browser, playwright.devices, url)
             context = browser.new_context()
             page = context.new_page()
-            open_app(page, (ROOT / "download/nai-lens-studio-v2.32.2-standalone.html").as_uri())
+            open_app(page, (ROOT / "download/nai-lens-studio-v2.32.11-standalone.html").as_uri())
             assert page.locator("link[rel=manifest]").count() == 0
             print("PASS  downloadable HTML opens via file://")
             context.close()

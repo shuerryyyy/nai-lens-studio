@@ -8,16 +8,32 @@
 <meta name="theme-color" content="#ffffff">
 <title>NAI 镜头台 · NovelAI 生图与提示词档案</title>
 <script>try{document.documentElement.dataset.theme=localStorage.getItem('nai_studio_theme_v1')||'studio'}catch{document.documentElement.dataset.theme='studio'}</script>
+<script>
+// A missing script can leave visible controls with no handlers. Record the
+// first failure before any dependent scripts try to initialize.
+window.addEventListener('error', event => {
+  const state = document.documentElement.dataset;
+  if (event.target instanceof HTMLScriptElement) {
+    state.scriptFailure ||= event.target.src.split('/').pop().split('?')[0];
+  } else if (event.message) {
+    state.jsError = event.message;
+    if (document.readyState === 'loading') state.scriptFailure ||= '启动脚本';
+  }
+}, true);
+window.addEventListener('unhandledrejection', event => {
+  document.documentElement.dataset.jsError = String(event.reason?.message || event.reason);
+});
+</script>
 <script src="./assets/jszip.min.js?v=acc7e41455a80765"></script>
 <link rel="stylesheet" href="./assets/nai-base.css?v=4278afff42666cc7">
-<link rel="stylesheet" href="./assets/flat-ui.css?v=33f8f9b68bc1d964">
+<link rel="stylesheet" href="./assets/flat-ui.css?v=70f438a1135f10eb">
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="NAI 镜头台">
 <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="./assets/pwa.css?v=dbe7d609c4b77724">
+<link rel="stylesheet" href="./assets/pwa.css?v=195218d38adff4e9">
 </head>
 <body>
 <!--
@@ -226,21 +242,49 @@ FORM: 动画制作曝光表，候选方向第 6，seed 350de12c；状态变化�
 <dialog class="dialog" id="batchTagDialog"><div class="dialog-inner"><div class="dialog-head"><div><h2>给所选图片添加标签</h2><p>新标签会追加到原有标签后，不会覆盖已有内容。</p></div><button class="icon-btn" type="button" data-close-dialog="batchTagDialog" aria-label="关闭">×</button></div><div class="field"><label for="batchTags">要添加的标签</label><input id="batchTags"></div><div class="dialog-actions"><button class="secondary" type="button" data-close-dialog="batchTagDialog">取消</button><button class="primary" id="confirmBatchTags" type="button">添加标签</button></div></div></dialog>
 <dialog class="dialog" id="clearDataDialog"><div class="dialog-inner"><div class="dialog-head"><div><h2>确认清除全部数据</h2><p>这个操作无法撤销。图片、配方、人物、散词、API 预设和本机设置都会被删除。</p></div><button class="icon-btn" type="button" data-close-dialog="clearDataDialog" aria-label="关闭">×</button></div><div class="field"><label for="clearDataConfirm">请输入“清空全部”继续</label><input id="clearDataConfirm" autocomplete="off"></div><label class="check"><input id="clearDataBackupCheck" type="checkbox">我已确认重要数据已经备份</label><div class="dialog-actions"><button class="secondary" type="button" data-close-dialog="clearDataDialog">取消</button><button class="danger-btn" id="confirmClearData" type="button" disabled>永久清除</button></div></div></dialog>
 <div class="toast" id="toast" role="status"></div>
-<script>window.addEventListener('error',event=>document.documentElement.dataset.jsError=event.message);window.addEventListener('unhandledrejection',event=>document.documentElement.dataset.jsError=String(event.reason?.message||event.reason));</script>
-<script src="./assets/nai-adapters.js?v=9aad567873921e0e"></script>
-<script src="./assets/nai-studio.js?v=94c3ae41617ee1fa" onerror="document.documentElement.dataset.jsError='无法加载主程序'"></script>
-<script src="./assets/nai-storage.js?v=4def35beb6996663"></script>
-<script src="./assets/nai-image-metadata.js?v=94da4ab3c84be6bb"></script>
-<script src="./assets/nai-generation.js?v=1d1ccbc20b4c7213"></script>
-<script src="./assets/nai-backup.js?v=cb8bd6cb4f53b329"></script>
-<script src="./assets/nai-backup-export.js?v=6745246d192ea82e"></script>
-<script src="./assets/nai-vibes.js?v=a80da241b18efed0"></script>
-<script src="./assets/nai-image-import.js?v=5925cdbcb51a1e87"></script>
-<script src="./assets/nai-features.js?v=c83e92e462d44586"></script>
-<script src="./assets/nai-word-gallery.js?v=366b5f547f2a2725"></script>
-<script src="./assets/flat-controls.js?v=58c9a12015af112b"></script>
-<script src="./assets/nai-thumbnails.js?v=bccf5f8ab96def5b"></script>
-<script src="./assets/nai-boot.js?v=b62f4ac89a8f24c2"></script>
+<script src="./assets/nai-adapters.js?v=117b5ae498641ffb"></script>
+<script src="./assets/nai-studio.js?v=efe5a02f67969bb5"></script>
+<script src="./assets/nai-storage.js?v=4c00cb857610af1d"></script>
+<script src="./assets/nai-drag.js?v=aecb45ca104116c8"></script>
+<script src="./assets/nai-library.js?v=5643ab61694490b6"></script>
+<script src="./assets/nai-workbench.js?v=4d919f72274a138e"></script>
+<script src="./assets/nai-settings.js?v=fe2fed99f52b6b36"></script>
+<script src="./assets/nai-characters.js?v=7a27232dda2cf36f"></script>
+<script src="./assets/nai-recipes.js?v=aee19938edb1875c"></script>
+<script src="./assets/nai-gallery.js?v=911f56241003722e"></script>
+<script src="./assets/nai-selection.js?v=040d63214f0be75a"></script>
+<script src="./assets/nai-word-gallery.js?v=cf35f058c385c774"></script>
+<script src="./assets/nai-words.js?v=7f9537c0b364af9d"></script>
+<script src="./assets/nai-image-dialog.js?v=9e6e1a78717e54f8"></script>
+<script src="./assets/nai-picker.js?v=fb376fa89dc6829b"></script>
+<script src="./assets/nai-image-metadata.js?v=337e10f5f3ea02ae"></script>
+<script src="./assets/nai-generation.js?v=776b2427b4538481"></script>
+<script src="./assets/nai-backup.js?v=98b437d136bdc1ef"></script>
+<script src="./assets/nai-backup-restore.js?v=401ac8fc37e622f8"></script>
+<script src="./assets/nai-backup-export.js?v=305db717ed0fd862"></script>
+<script src="./assets/nai-vibes.js?v=364c00ad424a1b02"></script>
+<script src="./assets/nai-image-import.js?v=d384260d0462ab56"></script>
+<script src="./assets/nai-prompt-order.js?v=9e562092feabc240"></script>
+<script src="./assets/nai-features.js?v=0fba35536eb15966"></script>
+<script src="./assets/flat-controls.js?v=b85a6758d3870349"></script>
+<script src="./assets/nai-thumbnails.js?v=fc045fe7ba45f1b8"></script>
+<script src="./assets/nai-boot.js?v=a597d546a974cf33"></script>
+<script>
+if (document.documentElement.dataset.scriptFailure) {
+  clearTimeout(window.__naiBootTimer);
+  const notice = document.getElementById('bootError');
+  notice.querySelector('b').textContent = document.documentElement.dataset.scriptFailure + ' 加载失败，部分按钮可能无法使用';
+  notice.querySelector('span').textContent = location.protocol === 'file:'
+    ? '请检查同目录的程序文件是否齐全，或重新下载完整的单文件版。请保留浏览器数据。'
+    : '请关闭所有镜头台窗口，联网后重新打开。请保留浏览器数据。';
+  const dismiss = document.createElement('button');
+  dismiss.type = 'button';
+  dismiss.textContent = '关闭提示';
+  dismiss.onclick = () => { notice.hidden = true; };
+  notice.append(dismiss);
+  notice.hidden = false;
+}
+</script>
 
 <script src="./assets/pwa.js?v=eae5a6a783bbd59e"></script>
 </body>

@@ -1,3 +1,5 @@
+'use strict';
+
 /* Presentation adapter: no storage, network requests or generation logic. */
 (() => {
   'use strict';
@@ -26,7 +28,7 @@
     ['[data-copy],[data-recipe-copy],[data-import-copy],[data-character-field],[data-character-copy]','copy','复制'],
     ['[data-pick],[data-recipe-pick]','library','从库中选择'],
     ['[data-character-details]','library','查看并复制分类资料'],
-    ['[data-character-use],[data-word-use]','arrow-right','带回创作台'],
+    ['[data-word-use]','arrow-right','带回创作台'],
     ['[data-character-edit],[data-word-edit],[data-vibe-edit]','pencil','编辑'],
     ['[data-character-delete],[data-word-del],[data-vibe-delete]','trash','删除'],
     ['[data-vibe-export]','download','导出'],

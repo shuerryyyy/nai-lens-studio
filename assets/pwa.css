@@ -27,4 +27,9 @@ html[data-standalone] .mobile-nav { left: var(--safe-left); right: var(--safe-ri
     max-width: calc(100% - var(--safe-left) - var(--safe-right) - 16px);
     max-height: calc(var(--nai-viewport-height, 100dvh) - var(--safe-top) - var(--safe-bottom) - 16px);
   }
+  /* The desktop side sheet sets an ID-level width cap. Keep the centered
+     mobile editor inside both safe insets without changing its normal width. */
+  html[data-standalone] #wordEditorDialog {
+    max-width: calc(100vw - 2 * max(var(--safe-left), var(--safe-right)));
+  }
 }

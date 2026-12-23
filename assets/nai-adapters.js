@@ -1,3 +1,5 @@
+'use strict';
+
 /* Declarative API adapter v1. Configurations contain data, never executable code. */
 (() => {
   'use strict';
@@ -134,7 +136,7 @@
     config = validate(config);
     if (meta.varietyPlus && !config.request.fields.some(field => ['varietyPlus','skipCfgAboveSigma'].includes(field.source))) fail('这个适配文件没有 Variety+ 映射，请关闭 Variety+ 或补充映射');
     const dimensions = /^([0-9]+)x([0-9]+)$/.exec(meta.size || '');
-    const source = { ...meta, varietyPlus: meta.varietyPlus === true, skipCfgAboveSigma: varietySigma(meta), width: dimensions ? Number(dimensions[1]) : undefined, height: dimensions ? Number(dimensions[2]) : undefined };
+    const source = { ...meta, varietyPlus: meta.varietyPlus === true, skipCfgAboveSigma: Generation.varietySigma(meta), width: dimensions ? Number(dimensions[1]) : undefined, height: dimensions ? Number(dimensions[2]) : undefined };
     const body = Object.create(null);
     for (const field of config.request.fields) {
       if (field.source === 'skipCfgAboveSigma' && !source.varietyPlus) continue;
@@ -222,7 +224,7 @@
     const result = $('adapterCheckResult'), preview = $('adapterCheckPreview');
     preview.textContent = ''; preview.hidden = true;
     try {
-      const meta = collectMeta();
+      const meta = Generation.collectMeta();
       const config = requireFor($('endpoint').value.trim(), $('apiMode').value, meta);
       if (!config) fail('请先选择已导入的适配文件；默认格式不需要文件检查。');
       const random = meta.seed === '' || meta.seed == null;

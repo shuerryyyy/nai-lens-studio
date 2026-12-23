@@ -1,4 +1,5 @@
 'use strict';
+
 /* Original-image decoding, PNG/EXIF/XMP and stealth metadata. No interface initialization. */
 
 async function imageSourceFromBlob(blob) {
@@ -24,7 +25,7 @@ function readNullTerminated(bytes, start) {
 async function inflateText(bytes) {
   if (typeof DecompressionStream === 'undefined') return '';
   const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate'));
-  return new TextDecoder('utf-8').decode(await readLimitedResponse(new Response(stream), 2 * 1024 * 1024));
+  return new TextDecoder('utf-8').decode(await Generation.readLimitedResponse(new Response(stream), 2 * 1024 * 1024));
 }
 
 function decodeText(bytes) {
@@ -264,7 +265,7 @@ async function readStealthMetadata(source) {
   if (signature === 'stealth_pnginfo') return JSON.parse(decodeText(bytes));
   if (typeof DecompressionStream === 'undefined') throw new Error('此浏览器不支持解压隐写信息，请使用新版浏览器');
   const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
-  return JSON.parse(decodeText(new Uint8Array(await readLimitedResponse(new Response(stream), 2 * 1024 * 1024))));
+  return JSON.parse(decodeText(new Uint8Array(await Generation.readLimitedResponse(new Response(stream), 2 * 1024 * 1024))));
 }
 async function readImageMetadata(file) {
   if (file.size > MAX_IMAGE_BYTES) throw new Error('图片超过 64 MB');

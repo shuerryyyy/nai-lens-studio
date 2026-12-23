@@ -1,3 +1,5 @@
+'use strict';
+
 /* The library displays originals. Smaller recipe and word covers use a session cache. */
 (() => {
   const cache = new Map(), pending = new Map(), queue = new Map();
@@ -7,7 +9,7 @@
   const loadTimeout = 12000, retryDelays = [300, 1200];
 
   async function thumbnail(id, width, height) {
-    const record = await dbGet('artworks', Number(id));
+    const record = await StudioStorage.dbGet('artworks', Number(id));
     if (!record?.blob) throw new Error('找不到原图');
     const source = await imageSourceFromBlob(record.blob);
     try {
@@ -23,7 +25,7 @@
         cropWidth, cropHeight, 0, 0, canvas.width, canvas.height);
       const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/webp', 0.9));
       if (!blob) throw new Error('缩略图编码失败');
-      return blobToDataURL(blob);
+      return Backup.blobToDataURL(blob);
     } finally { source.close?.(); }
   }
 
@@ -31,7 +33,7 @@
     const { key, width, height } = request;
     if (img.hasAttribute('data-art-original')) {
       request.reader = new AbortController();
-      const record = await dbGet('artworks', Number(img.dataset.artOriginal), request.reader.signal);
+      const record = await StudioStorage.dbGet('artworks', Number(img.dataset.artOriginal), request.reader.signal);
       delete request.reader;
       if (!img.isConnected || requested.get(img) !== request) return;
       if (!record?.blob) throw new Error('找不到原图');
