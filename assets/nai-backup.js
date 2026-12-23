@@ -774,7 +774,7 @@ function backupImageLinks(source) {
     }
     closeDialog('backupDialog');
     if (artworkSelectionMode) setArtworkSelectionMode(false);
-    for (const type of ['recipes','words']) if (authorSelections[type].active) setAuthorSelectionMode(type,false);
+    for (const type of Object.keys(authorSelections)) if (authorSelections[type].active) setAuthorSelectionMode(type,false);
     workspaceExport = { markRecord, markImage, toggleImage, includes, download, finish };
     only.checked = false;
     only.onchange = redraw;

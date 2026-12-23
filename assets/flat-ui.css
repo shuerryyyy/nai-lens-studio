@@ -148,9 +148,23 @@ html[data-theme] .recipe-context {background:transparent;border:0;border-bottom:
 .word-gallery-layout:has(#wordInspector[hidden]) {grid-template-columns:1fr}
 .word-inspector {min-width:0}
 .word-inspector .word-mobile-summary {display:none}
-.word-inspector .word-row {display:block;padding:0 0 20px}
-.word-inspector .word-row .word-row-details {display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:0}
-.word-inspector .word-content>b {display:none}
+.word-inspector .word-actions {gap:4px}
+.word-inspector .word-actions .flat-help {margin:0 auto 0 0}
+@media(max-width:350px) {
+  .word-inspector .word-actions :is(.flat-tool,.icon-btn,.copy-btn) {width:40px;min-width:40px;flex-basis:40px}
+}
+.word-inspector .word-row {display:block;padding:0;border:0}
+.word-inspector .word-row .word-row-details {display:grid;grid-template-columns:minmax(0,1fr);gap:6px;padding:0}
+#recipeInspector>.tools {justify-content:flex-end;gap:8px}
+#recipeInspector>.tools .flat-help {margin:0}
+#recipeInspector>.tools .chips {flex:1;min-width:0;margin:0;gap:4px}
+#recipeInspector>.tools .chip {max-width:100%}
+#moveRecipeFront {margin-left:auto}
+#recipeInspector .inspector-actions {display:flex;justify-content:flex-start}
+#recipeInspector.virtual-inspector .recipe-images-head {border:0;margin:0 0 8px;padding:0;gap:8px;flex-wrap:wrap}
+#recipeInspector.virtual-inspector .recipe-images-head>.tools {gap:10px;flex-wrap:nowrap}
+#organizeFirst {display:inline-flex;gap:5px;align-items:center;padding:7px 10px;min-height:38px;font-size:13px}
+#organizeFirst .icon {width:15px;height:15px}
 .word-inspector .word-content p,.word-inspector .word-summary span {display:block;white-space:pre-wrap;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;max-height:none;-webkit-line-clamp:unset}
 .word-format-setting {margin-top:24px}
 .prompt-order-setting .check {align-items:center;min-height:44px;margin:0;cursor:pointer}
@@ -163,11 +177,18 @@ html[data-theme] .recipe-context {background:transparent;border:0;border-bottom:
 .recipe-card-title {font-weight:500;font-size:14px}
 .recipe-card-meta {font-size:12px;margin-top:5px}
 .recipe-grid {gap:24px 20px}
-.recipe-cover,.recipe-hero img,.recipe-hero-placeholder,.recipe-image,.image-dialog-preview,.import-preview img {background:var(--stage);border-radius:0}
-.recipe-inspector {padding:0 0 24px 24px;border-left:1px solid var(--line)}
-.recipe-hero h2 {font-size:24px;font-weight:600}
+.recipe-cover,.recipe-image,.image-dialog-preview,.import-preview img {background:var(--stage);border-radius:0}
+.recipe-inspector {padding:0 0 12px 24px;border-left:1px solid var(--line)}
 html[data-theme] .recipe-copy-row,html[data-theme] .character-field,html[data-theme] .picker-item {background:transparent;border:0;border-bottom:1px solid var(--line);border-radius:0}
-.recipe-copy-row {padding:14px 0}
+.recipe-copy-list {margin-top:0;gap:0}
+.recipe-copy-row {padding:3px 0 10px}
+.recipe-copy-row:first-child {padding-top:0}
+.recipe-copy-row p {margin-top:1px}
+.recipe-inspector .recipe-images-head {margin:8px 0 6px;padding-top:6px}
+.recipe-copy-list + .recipe-images-head {margin-top:0;border-top:0}
+.recipe-inspector .inspector-actions {margin-top:8px}
+.recipe-inspector .chips {margin:2px 0 6px;overflow-wrap:anywhere}
+.recipe-inspector .recipe-notes {margin-top:0;border-top:0;padding-top:10px}
 .recipe-copy-row p,.character-prompt,.character-field p,.recipe-notes p {color:var(--ink);font-size:13px;line-height:1.8}
 .recipe-image {border:0}
 .chip {background:var(--lift);color:var(--muted);border-radius:2px;font-size:11px;padding:3px 6px}
@@ -188,9 +209,9 @@ html[data-theme] .recipe-copy-row,html[data-theme] .character-field,html[data-th
 .dialog-head {padding-bottom:20px;margin-bottom:24px;border-bottom:1px solid var(--line)}
 .dialog-head h2 {font-size:22px;font-weight:600;line-height:1.4}
 .dialog-head p {font-size:13px;line-height:1.8;margin-top:8px}
-.image-dialog-meta-row {display:flex;align-items:center;gap:4px;color:var(--muted);font-size:11px;line-height:1.5}
+.image-dialog-meta-row {grid-column:1/-1;display:grid;gap:3px;overflow-wrap:anywhere;color:var(--muted);font-size:11px;line-height:1.5}
 .image-dialog-meta-row .flat-help.flat-tool {margin-left:0}
-#imageDialogOrder {order:1;overflow-wrap:anywhere}
+#imageDialogOrder {text-wrap:pretty}
 .dialog-actions {padding-top:20px;margin-top:26px;border-top:1px solid var(--line)}
 .theme-option,.backup-mode,.restore-stat,.backup-summary,.image-prompt-row,.batch-bar {border-radius:0;box-shadow:none;background:var(--input)}
 .theme-option {padding:16px}
@@ -200,9 +221,12 @@ html[data-theme] .recipe-copy-row,html[data-theme] .character-field,html[data-th
 .backup-mode b {font-weight:500}
 .backup-mode small {font-size:12px}
 .backup-summary {font-size:13px;line-height:1.8}
-html[data-theme] .image-tag-editor {background:var(--input);border:0;border-radius:0;padding:18px}
-.image-prompt-row {border:0;padding:14px}
-.picker-item {padding:16px 0}
+html[data-theme] .image-tag-editor {background:var(--input);border:0;border-radius:0;padding:12px;margin-top:8px}
+.image-prompt-row {border:0;padding:5px 12px 10px}
+.image-prompt-row header + p {margin-top:1px}
+#imageReturnedRecord {margin-top:8px}
+.picker-item {padding:9px 0}
+.picker-list {gap:2px}
 .picker-item span {font-size:12px}
 .toast {background:var(--ink);color:var(--bg);border-radius:3px;font-size:13px}
 .empty {border:0;border-radius:0;background:transparent;min-height:260px}
@@ -233,14 +257,15 @@ html[data-theme] .image-tag-editor {background:var(--input);border:0;border-radi
 .field-actions {gap:5px}
 .field-top {min-height:34px;margin-bottom:5px}
 .field-top .field-actions .flat-tool {background:transparent}
-.image-actions {display:flex;flex-wrap:wrap;gap:8px;padding-top:18px;border-top:1px solid var(--line)}
-.image-actions .danger-btn {margin-left:auto}
+.image-actions {padding-top:14px;border-top:1px solid var(--line)}
 .flat-tooltip {position:fixed;z-index:1000;max-width:min(300px,calc(100vw - 16px));padding:7px 10px;border:0;border-radius:2px;background:var(--ink);color:var(--bg);font-size:12px;font-weight:400;line-height:1.65;pointer-events:none;box-shadow:none;overflow-wrap:anywhere}
 .flat-tooltip[hidden] {display:none!important}
 @media (max-width:1100px) {
-  .recipe-grid>.recipe-inspector {grid-column:1/-1}
+  .recipe-grid>.recipe-inspector {grid-column:1/-1;margin-block:-10px}
+  [data-dense-cards=true] .recipe-grid>.recipe-inspector {margin-block:0}
+  .recipe-grid>#recipeInspector:not(.virtual-inspector) {padding-top:4px}
   .prompt-sheet {padding-right:0}
-  .recipe-inspector {padding-left:0;border-left:0;border-top:1px solid var(--line);padding-top:24px}
+  .recipe-inspector {padding:12px 0;border-left:0;border-top:1px solid var(--line)}
 }
 @media (max-width:760px), (max-width:1100px) and (pointer:coarse) {
   .content {padding-top:24px}
@@ -273,7 +298,6 @@ html[data-theme] .image-tag-editor {background:var(--input);border:0;border-radi
   .dialog-head {padding-bottom:18px;margin-bottom:20px}
   .dialog-head h2 {font-size:20px}
   .dialog-head p {font-size:12px}
-  .recipe-inspector {padding:20px 0;border-left:0}
   .mobile-nav .nav-btn {font-size:10px;border-radius:0}
   .flat-tool.primary,.flat-tool.secondary,.flat-tool.danger-btn,.flat-tool.copy-btn,.flat-tool.icon-btn,.flat-tool.mini-action,.flat-tool {width:44px;min-width:44px;height:44px;min-height:44px;flex-basis:44px}
   .flat-help.flat-tool {width:44px;min-width:44px;height:44px;min-height:44px;flex-basis:44px}
@@ -286,8 +310,20 @@ html[data-theme] .image-tag-editor {background:var(--input);border:0;border-radi
 }
 .icon use,.icon path,.icon g,.icon circle {stroke-width:1.65}
 .picker-tools {display:flex;align-items:center;gap:16px;margin-bottom:18px}
-.picker-tools .picker-search {flex:1;min-width:0;margin:0}
-.picker-tools>select {width:auto;max-width:180px}
+.picker-tools .picker-search {flex:1;min-width:0;margin:0;position:relative;top:auto;padding:0}
+.tools .search .icon,.picker-tools .search .icon {top:50%;transform:translateY(-50%);pointer-events:none}
+#pickerMultiActions[hidden],#pickerMultiSelectBtn[hidden] {display:none}
+#pickerMultiActions {align-items:center;padding-top:12px;border-top:1px solid var(--line)}
+#pickerMultiActions button {min-height:42px;width:auto;flex:0 0 28%;max-width:110px;padding:7px 6px}
+#pickerDialog .picker-check {min-width:0;background:transparent;border:0;border-bottom:1px solid var(--line);border-radius:0;align-items:center;padding:12px 3px}
+#pickerDialog .picker-check:has(:checked) {background:var(--lift)}
+.picker-check>span {min-width:0}
+.picker-check b,.picker-check span span {text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+.picker-check b {color:var(--ink);font-size:14px}
+#pickerDialog .dialog-head {margin-bottom:14px;padding-bottom:10px;align-items:center}
+#pickerDialog .picker-tools {margin-bottom:8px}
+#pickerDialog:has(#pickerMultiActions:not([hidden])) .picker-list {max-height:clamp(96px,88dvh - 232px,52dvh)}
+#followRecipeSteps {background:none;color:var(--signal);border:0;padding:0 2px;font-size:11px;cursor:pointer}
 .vibe-disclosure {border-top:1px solid var(--line);padding-top:0}
 .vibe-disclosure>summary {display:flex;align-items:center;gap:12px;min-height:44px;cursor:pointer;font-size:13px;font-weight:500;list-style:revert}
 .vibe-disclosure>summary::before {content:"";width:7px;height:7px;border-right:1px solid currentColor;border-bottom:1px solid currentColor;transform:rotate(-45deg);margin:0 3px 0 1px}
@@ -332,17 +368,15 @@ html[data-theme] .image-tag-editor {background:var(--input);border:0;border-radi
 .tools>select {min-width:140px}
 .boot-error {border-radius:0;background:var(--bg);color:var(--ink);border-color:var(--danger);box-shadow:var(--dialog-shadow)}
 @media (max-width:760px), (max-width:1100px) and (pointer:coarse) {
-  .picker-tools {gap:8px;flex-wrap:wrap}
-  .picker-tools .picker-search {flex-basis:100%}
-  .picker-tools>select {width:100%;max-width:none;min-height:44px}
+  .picker-tools {gap:4px}
   .folder-item>[data-folder-move] {opacity:1}
   .folder-items.library-images.single-row {grid-template-columns:repeat(auto-fit,minmax(88px,1fr));grid-auto-flow:row;overflow:visible}
   .tools>select {flex:1;min-width:140px}
 }
 /* Filters describe the visible images; folders continue to hold the contents. */
 #libraryShell {display:block}
-.library-toolbar,#view-gallery>.tools {flex-wrap:nowrap;gap:6px}
-.library-toolbar .search,#view-gallery>.tools .search {min-width:0;flex:1}
+.library-toolbar,:is(#view-gallery,#wordPanel,#characterPanel)>.tools {flex-wrap:nowrap;gap:6px}
+.library-toolbar .search,:is(#view-gallery,#wordPanel,#characterPanel)>.tools .search {min-width:0;flex:1}
 
 .library-result-head {align-items:center;margin:6px 0 12px}
 .gallery-facet-fields {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:14px}
@@ -358,16 +392,14 @@ html[data-theme] .image-tag-editor {background:var(--input);border:0;border-radi
   .gallery-facet-fields {gap:6px}
   .gallery-facet-fields select {font-size:12px;padding-inline:3px}
   .gallery-active-filters button {font-size:12px;padding:6px}
-  #view-gallery>.tools .search {min-width:40px}
-  #gallerySearch {padding-right:0;min-width:0}
+  :is(#view-gallery,#wordPanel,#characterPanel)>.tools .search {min-width:40px}
+  :is(#gallerySearch,#wordSearch,#characterSearch) {padding-right:0;min-width:0}
 
-  #view-gallery>.tools .search .icon,.library-toolbar .search .icon {pointer-events:none;top:50%;transform:translateY(-50%)}
   .top-title {font-size:0}
   .top-title b {font-size:13px}
 
 }
 #imageDialog [hidden] {display:none!important}
-#imageCopyAll {width:auto;min-height:44px}
 
 /* Selection is local to recipes or words and does not change image selection. */
 .recipe-card.selected {outline:2px solid var(--signal);outline-offset:3px}
@@ -459,11 +491,7 @@ html[data-theme] .image-tag-editor {background:var(--input);border:0;border-radi
 #wordTabs button[aria-pressed=true] {color:var(--ink);border-bottom-color:currentColor;font-weight:600}
 #wordTabs .icon {width:19px;height:19px;flex:none}
 #view-words .character-list {grid-template-columns:minmax(0,1fr)}
-.character-card,.character-head>div,.recipe-hero>div,.library-title,.picker-item>div {min-width:0}
-.library-title {display:flex;align-items:center;gap:9px}
-.library-title h2 {margin:0;overflow-wrap:anywhere}
-.library-title .chips {display:flex;gap:4px;flex-wrap:nowrap;overflow-x:auto;max-width:52%;margin:0;scrollbar-width:thin}
-.library-title .chip {white-space:nowrap;flex:none}
+.character-card,.character-head>div,.picker-item>div {min-width:0}
 .picker-item b {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 #cardDensity label {display:flex;justify-content:space-between}
 #columnCount {color:var(--signal);font-variant-numeric:tabular-nums}
@@ -524,10 +552,7 @@ html[data-theme] .image-tag-editor {background:var(--input);border:0;border-radi
   #wordTabs button[aria-pressed=true] span {display:none}
   #wordTabs .icon {width:20px;height:20px}
   [data-dense-cards=true] .recipe-grid {gap:10px 6px}
-  .recipe-hero .library-title h2 {font-size:19px}
-  .recipe-hero .tools {gap:3px}
-  .recipe-hero {grid-template-columns:clamp(60px,22vw,86px) minmax(0,1fr);gap:10px}
-  .recipe-hero img,.recipe-hero-placeholder {width:100%}
+  .word-row.expanded .word-actions {grid-column:1/-1}
   .picker-actions .secondary {min-height:42px;padding:6px 9px}
   #generationDock {z-index:41;left:50%;right:auto;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom,0px));border-radius:22px}
   #generationDock button {padding:8px 10px;font-size:13px;gap:4px}
@@ -577,7 +602,6 @@ html[data-theme] .image-tag-editor {background:var(--input);border:0;border-radi
 .section-head>span:not([id]),.page-head p,.empty-stage>span,.empty>div>span,.theme-option b+span,
 .security-note,.endpoint-hint:not([role=status]),.adapter-limit-note,.backup-note,.backup-mode small,.vibe-note,
 .character-link-state:has(#clearCharacterLinks[hidden]) {display:none}
-.image-dialog-meta-row {flex-wrap:wrap}
 #recipeOptions .row-2 {align-items:stretch}
 #recipeOptions .row-2>.field {display:flex;flex-direction:column;min-width:0;justify-content:flex-end}
 #recipeOptions .row-2 :is(label,.field-top) {line-height:1.4;min-height:0;margin:0}
@@ -585,9 +609,23 @@ html[data-theme] .image-tag-editor {background:var(--input);border:0;border-radi
 #recipeOptions #recipeNote {height:64px}
 #characterLayout:has(#characterInspector[hidden]) {grid-template-columns:minmax(0,1fr)}
 #characterInspector .character-prompt {display:block;overflow-wrap:anywhere;white-space:pre-wrap;max-height:none}
-#characterInspector .character-actions {display:flex;flex-wrap:wrap}
-#characterInspector .character-card {padding:0 0 12px;border:0}
-#imageDialog .dialog-head>div:first-child {flex:1;min-width:0}
+#characterInspector .character-prompt:first-child {margin-top:0}
+#characterInspector .character-actions {display:flex;gap:4px;flex-wrap:nowrap;margin-top:6px}
+#characterInspector .character-actions button {min-width:0;flex:0 1 44px;padding:0}
+#characterInspector .character-card {padding:0;border:0}
+#characterInspector .character-details {margin-top:6px;padding-top:8px}
+#characterInspector .recipe-images-head {padding-top:12px;margin-bottom:10px}
+#characterBatchBar .batch-bar {flex-wrap:nowrap;gap:2px;padding:3px 6px}
+#characterBatchBar .batch-bar span {width:auto;white-space:nowrap}
+#characterBatchBar .batch-bar button {min-width:0;flex:0 1 44px;padding:0}
+#characterList.selection-mode .word-actions {display:none}
+#imageDialog .dialog-head {display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center}
+#imageDialog .image-parameter-strip {gap:4px}
+#imageDialog .image-parameter-strip .chip {flex:auto;text-align:center;overflow-wrap:anywhere;max-width:100%;padding:3px 5px}
+#imageDialog .step-mismatch {color:var(--danger);font-weight:600}
+#imageDialog .image-actions {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:0}
+#imageDialog .image-actions .flat-tool {grid-column:auto;width:100%;min-width:0;margin:0}
+#imageDialog .image-actions .danger-btn {color:var(--danger)}
 #imageDialog[aria-busy=true] #imageFavorite {visibility:hidden}
 #imageFavorite {flex-shrink:0}
 #characterInspector .recipe-image img:not([src]) {visibility:hidden}
@@ -601,16 +639,16 @@ html[data-theme] .image-tag-editor {background:var(--input);border:0;border-radi
   body:has(#generationDock[data-moved]) .mobile-nav {grid-template-columns:repeat(4,1fr)}
   body:has(#generationDock[data-moved]) .mobile-nav [data-view="library"] {grid-column:auto}
   #recipeOptions .row-2 :is(input,select) {padding-inline:6px;font-size:13px}
-  #view-gallery>.tools .search:focus-within {min-width:44px}
+  :is(#view-gallery,#wordPanel,#characterPanel)>.tools .search:focus-within {min-width:44px}
 
 }
 
 /* Compact recipe tools keep the native sort menu and its keyboard controls. */
-#view-gallery>.tools {gap:14px}
-#view-gallery>.tools .flat-tool {width:36px;min-width:0;flex:0 0 36px}
+:is(#view-gallery,#wordPanel,#characterPanel)>.tools {gap:14px}
+:is(#view-gallery,#wordPanel,#characterPanel)>.tools .flat-tool {width:36px;min-width:0;flex:0 0 36px}
 .recipe-sort {position:relative}
 .recipe-sort:focus-within {outline:2px solid var(--signal)}
-.recipe-sort #gallerySort {position:absolute;inset:0;width:100%;height:100%;min-height:0;min-width:0;padding:0;opacity:0;cursor:pointer;font-size:14px}
+.recipe-sort select {position:absolute;inset:0;width:100%;height:100%;min-height:0;min-width:0;padding:0;opacity:0;cursor:pointer;font-size:14px}
 #themeOptions {grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
 #themeOptions button {display:flex;justify-content:center;align-items:center;gap:8px;padding:9px 2px;min-width:0}
 #themeOptions button>span {margin:0;font-size:12px;white-space:nowrap;color:var(--ink)}
@@ -651,8 +689,8 @@ html[data-theme] .image-tag-editor {background:var(--input);border:0;border-radi
 .pick-footer button {width:auto;flex:none}
 #pickCount {margin-right:auto;font-size:14px;overflow-wrap:anywhere}
 @media(max-width:760px), (max-width:1100px) and (pointer:coarse) {
-  #view-gallery>.tools {gap:0}
-  #view-gallery>.tools .flat-tool {width:clamp(35px,10vw,40px);flex-basis:clamp(35px,10vw,40px)}
+  :is(#view-gallery,#wordPanel,#characterPanel)>.tools {gap:0}
+  :is(#view-gallery,#wordPanel,#characterPanel)>.tools .flat-tool {width:clamp(35px,10vw,40px);flex-basis:clamp(35px,10vw,40px)}
   #themeOptions {gap:5px}
   #themeOptions button {flex-direction:column;gap:4px;padding:6px 0}
   #themeOptions .theme-swatch {width:28px;height:16px}
@@ -672,12 +710,12 @@ html[data-theme] .image-tag-editor {background:var(--input);border:0;border-radi
   .pick-footer button {padding:10px 14px}
   .pick-cover {font-size:11px;padding:7px}
   .pick-card b {font-size:13px}
-  #gallerySearch {padding-left:30px}
-  #view-gallery>.tools .search .icon {left:6px}
+  :is(#gallerySearch,#wordSearch,#characterSearch) {padding-left:30px}
+  :is(#view-gallery,#wordPanel,#characterPanel)>.tools .search .icon {left:6px}
 }
 @media(max-width:360px){
-  #view-gallery>.tools .search:focus-within .icon {visibility:hidden}
-  #view-gallery>.tools .search:focus-within input {padding-left:4px}
+  :is(#view-gallery,#wordPanel,#characterPanel)>.tools .search:focus-within .icon {visibility:hidden}
+  :is(#view-gallery,#wordPanel,#characterPanel)>.tools .search:focus-within input {padding-left:4px}
   #backupForm .backup-modes {gap:4px}
   #backupForm .backup-modes input {width:12px;height:12px}
   #pickTabs button {font-size:11px}
@@ -694,7 +732,7 @@ html[data-theme] .image-tag-editor {background:var(--input);border:0;border-radi
 .select-export .top-title,.select-export .top-actions,
 .select-export :is([data-folder-move],[data-folder-create],.folder-heading>.flat-tool,.word-actions,.card-use,
 #recipeMultiSelectBtn,#librarySelectBtn,#wordMultiSelectBtn,#galleryNewRecipeBtn,#galleryImportBtn,
-#newCharacterBtn,#newWordBtn,#selectRecipeImages,#importIntoRecipe,#organizeFirst,#moveRecipeFront,#editRecipe,#useRecipe,#favoriteRecipe,.recipe-images-head .tools,
+#newCharacterBtn,#newWordBtn,#selectRecipeImages,#importIntoRecipe,#organizeFirst,#moveRecipeFront,#editRecipe,#characterMultiSelectBtn,#favoriteRecipe,.recipe-images-head .tools,
 .inspector-actions,.character-actions,.library-favorite-mark,#emptyImport,#emptyCreate,
 #vibeDialog .vibe-tools,#vibeDialog .vibe-actions,#vibeDialog [data-vibe-pick],#backupDialog .backup-modes) {display:none!important}
 #exportTools {display:flex;width:100%;align-items:center;gap:18px;font-size:14px;white-space:nowrap}

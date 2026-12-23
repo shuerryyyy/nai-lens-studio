@@ -86,8 +86,7 @@ function renderWordGalleryInspector(list) {
   const inspector = $('wordInspector');
   inspector.hidden = false;
   inspector.setAttribute('aria-label', `${word.name}的内容和例图`);
-  const hero = images.length ? `<img data-art-thumb="${images[0].id}" alt="${escapeHTML(word.name)}封面">` : '<div class="recipe-hero-placeholder">暂无立图</div>';
-  inspector.innerHTML = `<div class="recipe-hero">${hero}<div>${libraryTitle(word)}</div></div>${wordRowHTML(word)}<div class="recipe-images-head"><b>立图 · ${images.length}</b><div class="tools"><button class="mini-action" id="selectWordImages" type="button">${artworkSelectionMode ? '退出多选' : '多选'}</button><button class="mini-action" id="importWordExample" type="button">导入例图</button></div></div>${batchBarHTML(ids)}<div class="recipe-images${images.length <= 3 ? ' single-row' : ''}${artworkSelectionMode ? ' selection-mode' : ''}">${images.map(item => `<button class="recipe-image${selectedArtworkIds.has(String(item.id)) ? ' selected' : ''}" data-image-id="${item.id}" aria-label="${artworkSelectionMode ? '选择' : '查看'}${escapeHTML(item.title || '图片')}">${selectionMark(item)}<img draggable="false" loading="lazy" decoding="async" data-art-thumb="${item.id}" alt="${escapeHTML(item.title || word.name)}">${artworkSelectionMode ? '' : '<span class="recipe-image-more" aria-hidden="true">•••</span>'}</button>`).join('') || '<div class="empty-inline">还没有立图。使用这个词条生成，或导入例图。</div>'}</div>`;
+  inspector.innerHTML = `${wordRowHTML(word, true)}<div class="recipe-images-head"><b>立图 · ${images.length}</b><div class="tools"><button class="mini-action" id="selectWordImages" type="button">${artworkSelectionMode ? '退出多选' : '多选'}</button><button class="mini-action" id="importWordExample" type="button">导入例图</button></div></div>${batchBarHTML(ids)}<div class="recipe-images${images.length <= 3 ? ' single-row' : ''}${artworkSelectionMode ? ' selection-mode' : ''}">${images.map(item => `<button class="recipe-image${selectedArtworkIds.has(String(item.id)) ? ' selected' : ''}" data-image-id="${item.id}" aria-label="${artworkSelectionMode ? '选择' : '查看'}${escapeHTML(item.title || '图片')}">${selectionMark(item)}<img draggable="false" loading="lazy" decoding="async" data-art-thumb="${item.id}" alt="${escapeHTML(item.title || word.name)}">${artworkSelectionMode ? '' : '<span class="recipe-image-more" aria-hidden="true">•••</span>'}</button>`).join('') || '<div class="empty-inline">还没有立图。使用这个词条生成，或导入例图。</div>'}</div>`;
   if (matchMedia('(max-width:1100px)').matches) $('wordList').querySelector(`[data-word-gallery-id="${CSS.escape(String(word.id))}"]`).closest('.word-gallery-card').after(inspector);
   $('selectWordImages').onclick = () => setArtworkSelectionMode(!artworkSelectionMode);
   $('importWordExample').onclick = () => { $('wordExampleFile').dataset.wordId = word.id; $('wordExampleFile').click(); };
@@ -98,7 +97,7 @@ function renderWordGalleryInspector(list) {
 $('wordExampleFile').onchange = event => {
   const file = event.target.files[0], id = event.target.dataset.wordId;
   event.target.value = '';
-  if (file) beginImageImport(file, '', id);
+  if (file && id) beginImageImport(file, '', id);
 };
 
 // One setting for both image grids, including folders. Follow the original breakpoints until customized.

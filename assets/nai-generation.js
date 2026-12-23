@@ -17,6 +17,7 @@ function varietySigma(meta) {
 function collectMeta() {
   const recipe = recipesCache.find(item => item.id === $('recipeSelect').value);
   const isMedium = $('model').value === 'nai-diffusion-5-full-medium';
+  const tags = splitTags($('tags').value);
   const currentCharacterPrompt = $('characterPrompt').value.trim();
   const linkedCharacters = selectedPromptCharacters();
   const baseNegativePrompt = syncCharacterNegativePrompt().trim();
@@ -25,14 +26,15 @@ function collectMeta() {
   const characterCaptions = !($('model').value === 'nai-diffusion-3') && restored?.positive?.length ? restored : null;
   return {
     wordSources: collectedWordSources(Object.fromEntries(WORD_PROMPT_FIELDS.map(field => [field, $(field).value]))),
-    title: $('scenePrompt').value.trim().slice(0, 42) || recipe?.name || '未命名镜头',
+    titleFromTags: tags.length > 0,
+    title: tags.join(', ') || $('scenePrompt').value.trim().slice(0, 42) || recipe?.name || '未命名镜头',
     scenePrompt: $('scenePrompt').value.trim(), clothingPrompt: $('clothingPrompt').value.trim(), characterPrompt: currentCharacterPrompt,
     characterIds: linkedCharacters.map(character => character.id), characterNames: linkedCharacters.map(character => character.name),
     characterId: linkedCharacters[0]?.id || '', characterName: linkedCharacters[0]?.name || '', artistPrompt: $('artistPrompt').value.trim(),
     positivePrompt: $('positivePrompt').value.trim(), baseNegativePrompt, negativePrompt: isMedium ? '' : negativePrompt,
     fullPrompt: fullPrompt(), promptOrder: [...promptOrder.current()], model: $('model').value, size: $('size').value,
     ...(characterCaptions ? { characterCaptions, baseCaption: fullPrompt(true) } : {}),
-    recipeId: recipe?.id || '', category: recipe?.name || '未分类', tags: splitTags($('tags').value),
+    recipeId: recipe?.id || '', category: recipe?.name || '未分类', tags,
     steps: isMedium ? 14 : Number($('steps').value) || 28, scale: $('scale').value.trim() === '' ? 7 : Number($('scale').value),
     seed: $('seed').value.trim(), sampler: isMedium ? 'k_euler_ancestral' : $('sampler').value,
     noiseSchedule: $('noiseSchedule').value, transparentBg: !$('transparentBg').disabled && $('transparentBg').checked,
@@ -427,7 +429,7 @@ async function generateArtwork({ token, meta, adapter, vibeConfig }, controller)
   let generatedBlob = null;
   let savedArtworkId = null;
   const timeout = setTimeout(() => { timedOut = true; controller.abort(); }, 180000);
-  setStatus('请求已发送', 'run', `${meta.model} · ${meta.size}`);
+  setStatus('请求已发送', 'run', `${meta.model} · ${meta.size} · ${meta.steps} 步`);
   try {
     const nativeRequest = !adapter && (mode === 'official' || /\/ai\/generate-image\/?$/.test(new URL(endpoint).pathname));
     if (!nativeRequest) {
@@ -457,12 +459,16 @@ async function generateArtwork({ token, meta, adapter, vibeConfig }, controller)
     generatedBlob = blob;
     meta.requestedSeed = meta.seed;
     meta.seedSource = 'requested';
-    if (blob.type === 'image/png') {
-      try {
-        const returned = await returnedImageValues(blob);
+    let mismatch = '';
+    try {
+      const returned = await returnedImageValues(blob);
+      mismatch = stepDifference(meta, returned);
+      if (blob.type === 'image/png') {
         const seed = seedReference(returned.seed);
         if (seed !== '') { meta.seed = seed; meta.seedSource = 'image-metadata'; }
-      } catch { /* Metadata is optional; image decoding has already succeeded. */ }
+      }
+    } catch {
+      // A valid image can lack readable generation metadata.
     }
     if (latestUrl) URL.revokeObjectURL(latestUrl);
     latestUrl = URL.createObjectURL(blob);
@@ -471,16 +477,16 @@ async function generateArtwork({ token, meta, adapter, vibeConfig }, controller)
     $('resultImage').hidden = false;
     $('emptyStage').hidden = true;
     $('downloadLatest').href = latestUrl;
-    $('downloadLatest').download = `NAI_${Date.now()}_${safeFilenamePart(meta.model)}.${blob.type === 'image/jpeg' ? 'jpg' : blob.type === 'image/webp' ? 'webp' : 'png'}`;
+    $('downloadLatest').download = artworkFilename(latestArtwork);
     $('downloadLatest').hidden = false;
     $('downloadLatestJpeg').hidden = false;
     const savedArtwork = await archiveGeneratedArtwork(latestArtwork);
     const id = savedArtwork.id;
     savedArtworkId = id;
     Object.assign(latestArtwork, savedArtwork);
-    setStatus('生成成功，已归档', 'ok', `${savedArtwork.category} · ${meta.tags.join(' / ') || '无标签'}${meta.seedSource === 'requested' ? ' · Seed 为请求值，图片未提供实际值' : ''}`);
+    setStatus('生成成功，已归档', 'ok', `${mismatch || `请求 ${meta.steps} 步`} · ${savedArtwork.category} · ${meta.tags.join(' / ') || '无标签'}${meta.seedSource === 'requested' ? ' · Seed 为请求值，图片未提供实际值' : ''}`);
     await refreshData();
-    toast('图片与当次完整参数已保存');
+    toast(mismatch || '图片与当次完整参数已保存');
     return true;
   } catch (error) {
     if (generatedBlob) {

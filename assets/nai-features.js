@@ -449,9 +449,9 @@ async function recordLibraryUse(type, id) {
   try {
     if (type === 'characters' || type === 'words') {
       const list = type === 'characters' ? characters() : words();
-      const record = list.find(item => String(item.id) === String(id));
-      if (!record) return;
-      record.lastUsedAt = Date.now();
+      const ids = new Set(Array.isArray(id) ? id : [String(id)]);
+      const now = Date.now();
+      for (const record of list) if (ids.has(String(record.id))) record.lastUsedAt = now;
       writeLocalLibrary(type === 'characters' ? CHARACTERS_KEY : WORDS_KEY, type === 'characters' ? 'character' : 'word', list);
     } else if (type === 'recipes') {
       const record = await dbGet('recipes', String(id));
@@ -475,7 +475,14 @@ async function recordLibraryUse(type, id) {
   const sort = document.createElement('select'); sort.id = 'pickerSort'; sort.setAttribute('aria-label', '库内容排序');
   for (const [value, label] of [['favorite','收藏优先'],['newest','最新创建'],['oldest','最早创建'],['name','名称排序'],['recent','最近使用'],['manual','手动顺序']]) sort.append(new Option(label, value));
   sort.onchange = () => { localStorage.setItem(`nai_picker_sort_${pickerKind}`, sort.value); renderPickerList(); };
-  pickerTools.append(sort);
+  const sortTool = document.createElement('span');
+  sortTool.className = 'recipe-sort flat-tool';
+  sortTool.innerHTML = icon('sort-down');
+  sortTool.append(sort);
+  const multi = quietTool('square-check-big', '多选人物');
+  multi.id = 'pickerMultiSelectBtn';
+  multi.onclick = () => setPickerMulti($('pickerMultiActions').hidden);
+  pickerTools.append(sortTool, multi);
   $('imageImportFile').accept = 'image/png,image/webp,image/jpeg,.png,.webp,.jpg,.jpeg';
 })();
 async function initWorkbenchFeatures() {

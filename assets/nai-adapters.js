@@ -156,6 +156,9 @@
           if (!Number.isFinite(value) || field.type === 'integer' && !Number.isSafeInteger(value)) fail(field.source + ' 不是有效' + (field.type === 'integer' ? '安全整数' : '数字'));
         }
       }
+      if (field.source === 'steps' && Number.isFinite(Number(value)) && Number(value) !== Number(meta.steps)) {
+        fail(`适配文件将步数从 ${meta.steps} 改为 ${value}，请检查步数映射。请求未发送。`);
+      }
       const path = parts(field.target); let target = body;
       for (const key of path.slice(0,-1)) target = target[key] ||= Object.create(null);
       target[path.at(-1)] = value;

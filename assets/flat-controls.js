@@ -8,7 +8,7 @@
     exportBtn:['download','下载备份'], importBtn:['upload','恢复备份'],
     newRecipeBtn:['plus','新建配方'],
     galleryNewRecipeBtn:['plus','新建配方'], galleryImportBtn:['image','解析外部图片'],
-    editRecipeBottom:['pencil','编辑配方'], importIntoRecipe:['image','导入图片'],
+    characterMultiSelectBtn:['square-check-big','多选人物'], importIntoRecipe:['image','导入图片'],
     selectRecipeImages:['square-check-big','多选图片'],
     openVibeLibrary:['library','打开 Vibe 库'], uploadVibeImage:['upload','上传参考图'],
     normalizeVibes:['sliders-horizontal','归一化参考强度'], saveVibeMix:['save','保存参考组合'],
@@ -17,7 +17,7 @@
     imageDownload:['download','下载原图'], imageDownloadJpeg:['image-down','下载 JPG 分享版'],
     imageReuse:['arrow-right','带回创作台'], imageMove:['folder-input','更换关联配方'],
     imageSetCover:['image','设为配方封面'], imageDelete:['trash','删除图片'],
-    useRecipe:['arrow-right','带回创作台'], moveRecipeFront:['arrow-up-to-line','移到最前'],
+    moveRecipeFront:['arrow-up-to-line','移到最前'],
     editRecipe:['pencil','编辑配方'], deleteRecipe:['trash','删除配方'],
     saveApiPresetBtn:['save','保存站点预设'], deleteApiPresetBtn:['trash','删除站点预设'],
   };
@@ -37,6 +37,9 @@
     ['[data-author-select-all]','square-check-big','全选或取消全选'],
     ['[data-author-batch-edit]','pencil','批量作者备注'],
     ['[data-recipe-batch-delete]','trash','删除所选配方'],
+    ['[data-character-batch-use]','arrow-right','放入创作台'],
+    ['[data-character-batch-favorite]','star','收藏人物'],
+    ['[data-character-batch-delete]','trash','删除所选人物'],
     ['[data-word-batch-delete]','trash','删除所选词条'],
     ['[data-author-selection-cancel]','x','退出多选'],
     ['[data-batch-favorite]','star','收藏或取消收藏'],
@@ -58,8 +61,8 @@
       button.dataset.flatTooltip = accessible;
       button.removeAttribute('title');
     }
-    if(['librarySelectBtn','selectRecipeImages','recipeMultiSelectBtn','wordMultiSelectBtn'].includes(button.id) && text) {
-      const stateLabel=text.includes('退出')?'退出多选':button.id==='recipeMultiSelectBtn'?'多选配方':button.id==='wordMultiSelectBtn'?'多选词条':'多选图片';
+    if(['librarySelectBtn','selectRecipeImages','recipeMultiSelectBtn','wordMultiSelectBtn','characterMultiSelectBtn'].includes(button.id) && text) {
+      const stateLabel=text.includes('退出')?'退出多选':label;
       button.setAttribute('aria-label',stateLabel);button.dataset.flatTooltip=stateLabel;
     }
     if (button.dataset.flatIcon !== name || !button.querySelector('svg')) {
