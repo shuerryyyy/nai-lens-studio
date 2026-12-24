@@ -107,7 +107,10 @@ const BackupExport = (() => {
     });
     if (!state.types.has('recipes')) exported.recipeId = '';
     if (!state.types.has('words')) { exported.exampleWordIds = []; delete exported.sceneWordId; }
-    if (!state.types.has('characters')) { exported.characterId = ''; exported.characterIds = []; }
+    if (!state.types.has('characters')) {
+      exported.characterId = ''; exported.characterIds = [];
+      if (Array.isArray(exported.characterRows)) exported.characterRows = exported.characterRows.map(row => ({ ...row, id: '' }));
+    }
     return { ...exported, blob: await Backup.blobToDataURL(blob) };
   }
 

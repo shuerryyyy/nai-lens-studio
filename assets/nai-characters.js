@@ -24,7 +24,53 @@ const Characters = (() => {
     return Object.keys(characterFieldLabels).map(key => character[key]?.trim()).filter(Boolean).join(', ');
   }
 
+  // Saved identities are matching metadata, never part of the character prompt.
+  const roleInput = $('characterRole');
+  let selectedRoles = new Set();
+  function showRoles() {
+    const host = $('characterRoles');
+    const names = new Set([...selectedRoles, ...SceneRoles.knownRoles().keys()]);
+    host.replaceChildren();
+    for (const name of names) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'role-chip';
+      const show = () => {
+        const active = selectedRoles.has(name);
+        button.setAttribute('aria-pressed', String(active));
+        button.innerHTML = icon(active ? 'check' : 'plus') + escapeHTML(name);
+      };
+      button.onclick = () => {
+        if (!selectedRoles.delete(name)) selectedRoles.add(name);
+        show();
+      };
+      show();
+      host.append(button);
+    }
+  }
+
+  function addRole() {
+    const name = roleInput.value.trim();
+    if (!name) return true;
+    if (/[【】|]/.test(name)) {
+      roleInput.focus();
+      toast('请填写身份名称，避免使用【】和竖线');
+      return false;
+    }
+    selectedRoles.add(name);
+    roleInput.value = '';
+    showRoles();
+    return true;
+  }
+  $('addCharacterRole').onclick = () => { addRole(); roleInput.focus(); };
+  roleInput.onkeydown = event => {
+    if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229) return;
+    event.preventDefault();
+    addRole();
+  };
+
   function resetCharacterForm() {
+    selectedRoles.clear();
     $('characterForm').reset();
     $('characterEditId').value = '';
     $('characterFormTitle').textContent = '新增人物';
@@ -37,6 +83,9 @@ const Characters = (() => {
     if (!character) return;
     $('characterEditId').value = character.id;
     $('characterName').value = character.name || '';
+    selectedRoles = new Set(character.roles || []);
+    roleInput.value = '';
+    showRoles();
     $('characterFullPrompt').value = character.fullPrompt || '';
     $('characterNegativePrompt').value = character.negativePrompt || '';
     $('characterGender').value = character.gender || '';
@@ -78,7 +127,7 @@ const Characters = (() => {
     const list = sortLibraryRecords(people.filter(character => !Backup.workspace || Backup.workspace.includes('characters', character)).filter(character => !query || [
       character.name, character.fullPrompt, character.gender, character.hair, character.eyes,
       character.skin, character.body, character.features, character.outfit,
-      character.naturalAppearance, character.negativePrompt, character.sourceUrl, ...(character.tags || [])
+      character.naturalAppearance, character.negativePrompt, character.sourceUrl, ...(character.tags || []), ...(character.roles || [])
     ].join(' ').toLowerCase().includes(query)), $('characterSort').value);
     SelectionTools.renderAuthorSelection('characters', list.map(person => person.id));
     listElement.classList.toggle('selection-mode', selectingPeople);
@@ -141,7 +190,7 @@ const Characters = (() => {
 
   function characterDetailCard(character) {
     const prompt = characterPrompt(character);
-    return `<article class="character-card">${extraCardTags(character)}<p class="character-prompt">${escapeHTML(prompt || '还没有完整人物提示词')}</p>${character.negativePrompt ? `<p class="character-prompt">专属负面词：${escapeHTML(character.negativePrompt)}</p>` : ''}<div class="character-actions"><button class="secondary" data-character-copy="${escapeHTML(character.id)}" type="button">复制完整描述</button><button class="icon-btn" type="button" data-character-front="${escapeHTML(character.id)}" aria-label="移到最前">${icon('arrow-up-to-line')}</button><button class="icon-btn${character.favorite ? ' favorite-active' : ''}" data-character-favorite="${escapeHTML(character.id)}" type="button" aria-label="${character.favorite ? '取消收藏' : '收藏'}${escapeHTML(character.name)}" aria-pressed="${Boolean(character.favorite)}">${icon('star')}</button><button class="secondary" data-character-edit="${escapeHTML(character.id)}" type="button">修改</button><button class="secondary" type="button" data-character-details aria-expanded="false" aria-controls="character-fields-${escapeHTML(character.id)}">查看并复制分类资料</button><button class="danger-btn" data-character-delete="${escapeHTML(character.id)}" type="button">删除</button></div><div class="character-details" id="character-fields-${escapeHTML(character.id)}" hidden><div class="character-fields">${Object.keys(characterFieldLabels).map(key => characterDetailHTML(character, key)).join('')}</div></div></article>`;
+    return `<article class="character-card">${extraCardTags(character)}${character.roles?.length ? '<div class="person-identities">' + character.roles.map(name => '<span>' + escapeHTML(name) + '</span>').join('') + '</div>' : ''}<p class="character-prompt">${escapeHTML(prompt || '还没有完整人物提示词')}</p>${character.negativePrompt ? `<p class="character-prompt">专属负面词：${escapeHTML(character.negativePrompt)}</p>` : ''}<div class="character-actions"><button class="secondary" data-character-copy="${escapeHTML(character.id)}" type="button">复制完整描述</button><button class="icon-btn" type="button" data-character-front="${escapeHTML(character.id)}" aria-label="移到最前">${icon('arrow-up-to-line')}</button><button class="icon-btn${character.favorite ? ' favorite-active' : ''}" data-character-favorite="${escapeHTML(character.id)}" type="button" aria-label="${character.favorite ? '取消收藏' : '收藏'}${escapeHTML(character.name)}" aria-pressed="${Boolean(character.favorite)}">${icon('star')}</button><button class="secondary" data-character-edit="${escapeHTML(character.id)}" type="button">修改</button><button class="secondary" type="button" data-character-details aria-expanded="false" aria-controls="character-fields-${escapeHTML(character.id)}">查看并复制分类资料</button><button class="danger-btn" data-character-delete="${escapeHTML(character.id)}" type="button">删除</button></div><div class="character-details" id="character-fields-${escapeHTML(character.id)}" hidden><div class="character-fields">${Object.keys(characterFieldLabels).map(key => characterDetailHTML(character, key)).join('')}</div></div></article>`;
   }
 
   function bindCharacterActions(listElement) {
@@ -182,12 +231,14 @@ const Characters = (() => {
   $('characterForm').onsubmit = event => {
     try {
       event.preventDefault();
+      if (!addRole()) return;
       const list = characters();
       const editId = $('characterEditId').value;
       const old = list.find(item => item.id === editId);
       const character = {
         ...old,
         id: editId || makeId(), name: $('characterName').value.trim(),
+        roles: [...selectedRoles],
         fullPrompt: $('characterFullPrompt').value.trim(), gender: $('characterGender').value.trim(),
         negativePrompt: $('characterNegativePrompt').value.trim(),
         hair: $('characterHair').value.trim(), eyes: $('characterEyes').value.trim(),
@@ -199,6 +250,7 @@ const Characters = (() => {
       if (old) list.splice(list.findIndex(item => item.id === editId), 1, character);
       else list.unshift(character);
       saveCharacters(list);
+      SceneRoles.refreshPerson(character, old);
       resetCharacterForm();
       closeDialog('characterEditorDialog');
       toast(old ? '人物档案已更新' : '人物档案已保存');
@@ -207,6 +259,7 @@ const Characters = (() => {
 
   $('newCharacterBtn').onclick = () => {
     if ($('characterEditId').value) resetCharacterForm();
+    showRoles();
     openLibraryEditor('characterEditorDialog', 'characterName');
   };
   $('cancelCharacterEdit').onclick = () => { resetCharacterForm(); closeDialog('characterEditorDialog'); };

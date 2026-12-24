@@ -238,6 +238,7 @@ const Backup = (() => {
     }
     image.characterIds = people.filter(id => ids.characters.has(id));
     image.characterId = image.characterIds[0] || '';
+    if (Array.isArray(image.characterRows)) image.characterRows = image.characterRows.map(row => ids.characters.has(row.id) ? row : { ...row, id: '', name: '' });
     if (!ids.words.has(String(image.sceneWordId))) delete image.sceneWordId;
     if (Array.isArray(image.exampleWordIds)) image.exampleWordIds = image.exampleWordIds.filter(id => ids.words.has(String(id)));
     if (Array.isArray(image.wordSources)) image.wordSources = image.wordSources.filter(source => source && ids.words.has(String(source.wordId)));

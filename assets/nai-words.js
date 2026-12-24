@@ -57,17 +57,23 @@ const Words = (() => {
   $('wordTabs').innerHTML = wordTabs.map(([kind, label, glyph]) =>
     `<button type="button" data-kind="${kind}" aria-label="${label}" title="${label}" aria-pressed="${!kind}">${icon(glyph)}<span>${label}</span></button>`
   ).join('');
+  const categoryPositions = new Map();
   $('wordTabs').onclick = event => {
     const button = event.target.closest('[data-kind]');
     if (!button || button.getAttribute('aria-pressed') === 'true') return;
+    const scroller = dragScroller($('wordTabs'));
+    const previous = $('wordTabs').querySelector('[aria-pressed=true]').dataset.kind;
+    categoryPositions.set(previous, scroller.scrollTop);
     for (const tab of $('wordTabs').children) tab.setAttribute('aria-pressed', String(tab === button));
     const people = button.dataset.kind === 'character';
     $('characterPanel').hidden = !people;
     $('wordPanel').hidden = people;
-    if (people) return;
-    wordKindFilter = button.dataset.kind;
-    expandedWordId = '';
-    renderWords();
+    if (!people) {
+      wordKindFilter = button.dataset.kind;
+      expandedWordId = '';
+      renderWords();
+    }
+    scroller.scrollTo({ top: categoryPositions.get(button.dataset.kind) || 0, behavior: 'instant' });
   };
 
   for (const [id, render] of [['wordSort', renderWords], ['characterSort', Characters.renderCharacters]]) {
@@ -200,6 +206,7 @@ const Words = (() => {
     $('wordSingleFields').hidden = bundle;
     $('wordBundleFields').hidden = !bundle;
     $('wordContent').required = !bundle;
+    SceneRoles.updateEditor();
   }
 
   $('wordKind').addEventListener('change', updateWordForm);

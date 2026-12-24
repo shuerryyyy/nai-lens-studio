@@ -36,6 +36,11 @@ const StudioStorage = (() => {
       if (key in result && typeof result[key] !== 'string') result[key] = String(result[key] ?? '');
     }
     result.tags = Array.isArray(record.tags) ? record.tags.filter(tag => typeof tag === 'string') : splitTags(record.tags);
+    if (type === 'character' && 'roles' in record) {
+      if (Array.isArray(record.roles)) {
+        result.roles = [...new Set(record.roles.filter(name => typeof name === 'string' && name.trim() && !/[【】|\r\n]/.test(name)).map(name => name.trim()))];
+      } else delete result.roles;
+    }
     if (Array.isArray(record.characterIds)) result.characterIds = record.characterIds.map(String);
     if (Array.isArray(record.exampleWordIds)) result.exampleWordIds = record.exampleWordIds.map(String);
     if (type === 'word') {

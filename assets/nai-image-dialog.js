@@ -151,7 +151,7 @@ const ImageDialog = (() => {
       typeof item.varietyPlus === 'boolean' ? `Variety+ ${item.varietyPlus ? '开启' : '关闭'}` : ''
     ].filter(Boolean).map(value => `<span class="chip"${value === stepLabel ? ' data-steps' : ''}>${escapeHTML(value)}</span>`).join('');
     const promptRows = [
-      ['画面描述', item.imported && item.scenePrompt === item.sourcePrompt ? '' : item.scenePrompt],
+      ['画面描述', item.imported && item.scenePrompt === item.sourcePrompt ? '' : item.sceneExpanded ?? item.scenePrompt],
       ['人物提示词', item.characterPrompt || imageCharacterCaptions(item.rawMetadata?.parsed).positive.map(caption => caption.char_caption).filter(Boolean).join(', ')],
       ['画师串', item.artistPrompt], ['正面提示词', item.positivePrompt], ['负面提示词', item.negativePrompt],
       ['服装', item.clothingPrompt], ...(item.sourcePrompt ? [['原图完整正向词', item.sourcePrompt]] : [])

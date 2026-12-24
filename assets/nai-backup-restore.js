@@ -14,7 +14,7 @@ const BackupRestore = (() => {
     const incomingRevision = revision(incoming), existingRevision = revision(existing);
     if (!incomingRevision || incomingRevision <= existingRevision) return { record: { ...existing }, changed: false };
     const record = { ...existing };
-    const editable = ['name', 'fullPrompt', 'negativePrompt', ...Object.keys(Characters.characterFieldLabels), 'tags', 'favorite', 'note', 'sourceUrl', 'author'];
+    const editable = ['name', 'fullPrompt', 'negativePrompt', ...Object.keys(Characters.characterFieldLabels), 'roles', 'tags', 'favorite', 'note', 'sourceUrl', 'author'];
     for (const key of editable) {
       // An explicit empty value is an edit; a field absent in old formats is not.
       if (Object.prototype.hasOwnProperty.call(incoming, key)) record[key] = incoming[key];
@@ -36,6 +36,7 @@ const BackupRestore = (() => {
     });
     if (existing.favorite || incoming.favorite) merged.favorite = true;
     if (type === 'character' && !merged.negativePrompt && incoming.negativePrompt) merged.negativePrompt = incoming.negativePrompt;
+    if (type === 'character' && incoming.roles?.length) merged.roles = [...new Set([...(existing.roles || []), ...incoming.roles])];
     if (existing.lastUsedAt || incoming.lastUsedAt) merged.lastUsedAt = Math.max(existing.lastUsedAt || 0, incoming.lastUsedAt || 0);
     if (type === 'recipe') merged.defaultParams = { ...(incoming.defaultParams || {}), ...(existing.defaultParams || {}) };
     if (type === 'collection' && Number.isSafeInteger(incoming.manualOrder) && (existing.manualOrder === undefined || existing.transferId && existing.transferId === incoming.transferId && Number(incoming.updatedAt) > Number(existing.updatedAt))) merged.manualOrder = incoming.manualOrder;
@@ -47,6 +48,16 @@ const BackupRestore = (() => {
       if (!promptOrder.valid(existing.promptOrder) && promptOrder.valid(incoming.promptOrder) && existing.fullPrompt === incoming.fullPrompt
         && incoming.promptOrder.every(id => (existing[id] || '') === (incoming[id] || ''))) {
         merged.promptOrder = incoming.promptOrder;
+      }
+      if (existing.fullPrompt === incoming.fullPrompt && existing.scenePrompt === incoming.scenePrompt && Array.isArray(incoming.characterRows)) {
+        if (!Array.isArray(merged.characterRows)) {
+          merged.characterRows = incoming.characterRows;
+          merged.roleBindings = incoming.roleBindings;
+          merged.sceneExpanded = incoming.sceneExpanded;
+        } else merged.characterRows = merged.characterRows.map((row, i) => {
+          const other = incoming.characterRows[i];
+          return !row.id && other?.id && other.text === row.text ? { ...row, id: other.id, name: other.name } : row;
+        });
       }
       merged.characterIds = [...new Set([...Backup.artworkCharacterIds(existing), ...Backup.artworkCharacterIds(incoming)])];
       merged.characterId = merged.characterIds[0] || '';
@@ -172,6 +183,7 @@ const BackupRestore = (() => {
     const wordPlan = prepareRecordPlan(data.words, existingWords, wordContentKey, 'word');
     for (const artwork of data.artworks) {
       if (Array.isArray(artwork.wordSources)) artwork.wordSources = artwork.wordSources.filter(source => source && typeof source.content === 'string').map(source => ({ ...source, wordId: wordPlan.idMap.get(String(source.wordId)) || '' }));
+      if (Array.isArray(artwork.characterRows)) artwork.characterRows = artwork.characterRows.map(row => ({ ...row, id: characterPlan.idMap.get(String(row?.id)) || row?.id || '' }));
       if (artwork.sceneWordId) artwork.sceneWordId = wordPlan.idMap.get(String(artwork.sceneWordId)) || '';
       if (Array.isArray(artwork.exampleWordIds)) artwork.exampleWordIds = artwork.exampleWordIds.map(id => wordPlan.idMap.get(String(id))).filter(Boolean);
     }

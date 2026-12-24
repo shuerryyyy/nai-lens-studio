@@ -10,14 +10,15 @@ const Workbench = (() => {
   const settingFields = [
     'scenePrompt', 'clothingPrompt', 'characterPrompt', 'characterSelectIds', 'artistPrompt', 'positivePrompt', 'negativePrompt', 'model',
     'size', 'recipeSelect', 'tags', 'steps', 'scale', 'seed', 'sampler',
-    'noiseSchedule', 'varietyPlus', 'transparentBg', 'apiMode', 'endpoint', 'rememberToken', 'gallerySort', 'wordSort', 'characterSort', 'librarySort', 'enableVibe'
+    'noiseSchedule', 'varietyPlus', 'transparentBg', 'apiMode', 'endpoint', 'rememberToken', 'gallerySort', 'wordSort', 'characterSort', 'librarySort', 'enableVibe', 'syncSceneMarkers'
   ];
 
   let reusedImagePrompt = null;
 
   function orderedPromptParts(separateCharacters = false) {
-    return promptOrder.current().filter(id => !separateCharacters || id !== 'characterPrompt')
-      .map(id => $(id).value.trim()).filter(Boolean);
+    const roles = SceneRoles.resolve();
+    return promptOrder.current().filter(id => id !== 'characterPrompt' || !(separateCharacters || roles.marked))
+      .map(id => id === 'scenePrompt' ? SceneRoles.expand(roles) : $(id).value.trim()).filter(Boolean);
   }
 
   function fullPrompt(separateCharacters = false) {
@@ -83,10 +84,9 @@ const Workbench = (() => {
   function selectedPromptCharacters() {
     const ids = selectedCharacterIds();
     if (!ids.length) return [];
-    const prompt = normalizedWordPrompt($('characterPrompt').value);
+    const active = new Set(SceneRoles.resolve().active.map(row => row.id));
     const byId = new Map(Characters.characters().map(person => [person.id, person]));
-    return ids.map(id => byId.get(id)).filter(person => person &&
-      normalizedPromptContainsWord(prompt, normalizedWordPrompt(Characters.characterPrompt(person)), true));
+    return ids.filter(id => active.has(id)).map(id => byId.get(id)).filter(Boolean);
   }
 
   function syncCharacterNegativePrompt(base = baseNegativePrompt(), people = selectedPromptCharacters()) {
@@ -104,8 +104,9 @@ const Workbench = (() => {
   }
 
   function saveSettings() {
-    const negative = syncCharacterNegativePrompt();
-    const data = {};
+    SceneRoles.changeScene();
+    const negative = updateActiveCharacterLabel();
+    const data = SceneRoles.snapshot();
     settingFields.forEach(id => {
       const element = $(id);
       if (!element) return;
@@ -118,6 +119,8 @@ const Workbench = (() => {
     data.adapterId = NaiAdapters.selectedId();
     data.wordSources = collectedWordSources(data);
     trackedWordSources = data.wordSources;
+    followSceneEdits(data.scenePrompt);
+    data.sceneLinks = sceneLinks;
     data.regularSampling = regularSampling;
     StudioStorage.savePreference(SETTINGS_KEY, JSON.stringify(data));
     Settings.updateApiStatus();
@@ -154,8 +157,14 @@ const Workbench = (() => {
     renderOriginalSeed();
     NaiAdapters.setSelected(data.adapterId || '');
     trackedWordSources = Array.isArray(data.wordSources) ? data.wordSources.filter(source => source && WORD_PROMPT_FIELDS.includes(source.field) && typeof source.content === 'string') : [];
+    linkedScene = $('scenePrompt').value;
+    sceneLinks = Array.isArray(data.sceneLinks) ? data.sceneLinks.filter(link =>
+      typeof link?.content === 'string' && Array.isArray(link.ranges) && link.ranges.every(range =>
+        Number.isInteger(range?.start) && Number.isInteger(range.end) && Number.isInteger(range.offset) &&
+        range.start >= 0 && range.start < range.end && range.end <= linkedScene.length && range.offset >= 0)) : [];
     if (data.rememberToken) $('token').value = localStorage.getItem(TOKEN_KEY) || '';
     regularSampling = data.regularSampling || null;
+    SceneRoles.restore(data, selectedCharacterIds());
     updateActiveCharacterLabel();
     Settings.updateApiStatus();
     updateModelUI();
@@ -207,16 +216,19 @@ const Workbench = (() => {
     const existing = new Set(Characters.characters().map(character => character.id));
     const clean = [...new Set(ids.map(String))].filter(id => existing.has(id));
     $('characterSelectIds').value = JSON.stringify(clean);
+    SceneRoles.forgetExcept(clean);
     updateActiveCharacterLabel();
   }
 
   function updateActiveCharacterLabel() {
     const selected = selectedPromptCharacters();
-    syncCharacterNegativePrompt(baseNegativePrompt(), selected);
-    $('activeCharacterNames').innerHTML = selected.length
+    const negative = syncCharacterNegativePrompt(baseNegativePrompt(), selected);
+    const label = selected.length
       ? `已关联人物：<strong>${selected.map(character => escapeHTML(character.name)).join(' + ')}</strong>`
-      : '未关联人物档案';
-    $('clearCharacterLinks').hidden = !selected.length;
+      : selectedCharacterIds().length ? '本次未使用关联人物' : '未关联人物档案';
+    if ($('activeCharacterNames').innerHTML !== label) $('activeCharacterNames').innerHTML = label;
+    $('clearCharacterLinks').hidden = !selectedCharacterIds().length;
+    return negative;
   }
 
   function renderRecipeOptions() {
@@ -345,9 +357,99 @@ const Workbench = (() => {
   }
   function trackWordSource(word, field, content, append = false) {
     if (!WORD_PROMPT_FIELDS.includes(field)) return;
+    if (field === 'scenePrompt') {
+      const draft = $('scenePrompt').value;
+      if (!append) sceneLinks = [];
+      followSceneEdits(draft);
+      const text = content.replace(/\r\n?/g, '\n');
+      if (word?.kind === 'scene' && text && draft.endsWith(text)) {
+        sceneLinks.push({ wordId: word.id, content, ranges: [{ start: draft.length - text.length, end: draft.length, offset: 0 }] });
+      }
+    }
     if (!append) trackedWordSources = trackedWordSources.filter(source => source.field !== field);
     if (word) trackedWordSources.push(snapshotWordSource(word, field, content));
   }
+
+  // Only explicit library picks are writable. Gallery associations also include
+  // inferred matches and must never decide which library entry gets edited.
+  let linkedScene = '', sceneLinks = [];
+  function followSceneEdits(draft, start, end) {
+    if (draft === linkedScene) return;
+    const delta = draft.length - linkedScene.length;
+    if (start === undefined) {
+      start = 0;
+      end = linkedScene.length;
+      while (start < end && draft[start] === linkedScene[start]) start++;
+      while (end > start && end + delta > start && draft[end + delta - 1] === linkedScene[end - 1]) end--;
+    }
+    // Keep only untouched slices. Temporary text has no writable destination.
+    for (const link of sceneLinks) {
+      link.ranges = link.ranges.flatMap(range => {
+        const parts = [];
+        if (range.start < start) parts.push({ ...range, end: Math.min(start, range.end) });
+        if (range.end > end) {
+          const from = Math.max(end, range.start);
+          parts.push({ start: from + delta, end: range.end + delta, offset: range.offset + from - range.start });
+        }
+        return parts;
+      });
+    }
+    sceneLinks = sceneLinks.filter(link => link.ranges.length);
+    linkedScene = draft;
+  }
+
+  function sceneMarkerAdded(old, start, end, marker) {
+    followSceneEdits(old);
+    const draft = $('scenePrompt').value;
+    if (!$('syncSceneMarkers').checked) return followSceneEdits(draft, start, end);
+    try {
+      const matches = [];
+      for (const link of sceneLinks) for (const range of link.ranges) {
+        if (start >= range.start && end <= range.end) matches.push({ link, range });
+      }
+      if (matches.length !== 1) return toast('标记已留在创作台，未找到唯一的原文位置');
+      const { link, range } = matches[0];
+      const list = StudioStorage.readLocalLibrary(WORDS_KEY, 'word');
+      const word = list.find(item => item.id === link.wordId && item.kind === 'scene');
+      if (!word || word.content !== link.content) return toast('来源画面词已变更，标记仅留在创作台');
+      const source = word.content.replace(/\r\n?/g, '\n');
+      const from = range.offset + start - range.start;
+      const to = from + end - start;
+      if (source.slice(range.offset, range.offset + range.end - range.start) !== old.slice(range.start, range.end)) {
+        return toast('原文位置已变化，标记仅留在创作台');
+      }
+      // Textareas normalize line breaks. Preserve the library's original line endings.
+      function rawIndex(index) {
+        for (const match of word.content.matchAll(/\r\n/g)) {
+          if (match.index >= index) break;
+          index++;
+        }
+        return index;
+      }
+      word.content = word.content.slice(0, rawIndex(from)) + marker + word.content.slice(rawIndex(to));
+      word.updatedAt = Date.now();
+      Words.saveWords(list);
+      link.content = word.content;
+      const delta = draft.length - old.length;
+      for (const entry of sceneLinks) for (const part of entry.ranges) {
+        if (part === range) part.end += delta;
+        else if (part.start >= end) {
+          part.start += delta;
+          part.end += delta;
+          if (entry === link) part.offset += delta;
+        }
+      }
+      linkedScene = draft;
+      trackedWordSources = trackedWordSources.filter(source => source.field !== 'scenePrompt' || source.wordId !== word.id);
+      trackedWordSources.push(snapshotWordSource(word, 'scenePrompt', word.content));
+      toast('人物标记已同步到「' + word.name + '」');
+    } catch (error) {
+      toast('标记已留在创作台，散词同步失败：' + error.message);
+    } finally {
+      followSceneEdits(draft, start, end);
+    }
+  }
+
   function inferredWordSources(item, index = currentWordSourceIndex()) {
     const result = [];
     const prompts = Object.fromEntries(WORD_PROMPT_FIELDS.map(field => [field, normalizedWordPrompt(item[field])]));
@@ -392,8 +494,11 @@ const Workbench = (() => {
 
   $('model').addEventListener('change', () => { updateModelUI(); saveSettings(); });
   $('characterPrompt').addEventListener('input', () => {
-    const remaining = selectedPromptCharacters().map(person => person.id);
-    if (remaining.length !== selectedCharacterIds().length) setSelectedCharacterIds(remaining);
+    const ids = selectedCharacterIds();
+    if (!ids.length && !$('characterPrompt').hidden) return;
+    const remaining = Characters.characters().filter(person => ids.includes(person.id) &&
+      promptContainsWord($('characterPrompt').value, Characters.characterPrompt(person), true));
+    SceneRoles.restore({}, remaining.map(person => person.id));
   });
   settingFields.forEach(id => {
     const element = $(id);
@@ -427,6 +532,7 @@ const Workbench = (() => {
     characterNegativeSuffix = '';
     resetSeedForSource(item, false);
     trackedWordSources = structuredClone(Array.isArray(item.wordSources) ? item.wordSources : inferredWordSources(item));
+    sceneLinks = [];
     if ($('enableVibe').checked) Vibes.restoreVibeSelection(item.vibes || [], item.model);
     const raw = item.sourcePrompt || '';
     const captions = Array.isArray(item.characterCaptions?.positive)
@@ -437,6 +543,8 @@ const Workbench = (() => {
     if (item.imported && raw && item.scenePrompt === raw) $('scenePrompt').value = '';
     if (captions.positive.length) $('characterPrompt').value = captions.positive.map(caption => caption.char_caption).filter(Boolean).join(', ');
     if (item.imported && raw && item.artistPrompt === undefined && item.positivePrompt === undefined) $('positivePrompt').value = raw;
+    const ids = Characters.inferredArtworkCharacterIds(item);
+    SceneRoles.restore(item, ids);
     const split = extractArtistPrompt(raw);
     const originalSplit = raw && $('artistPrompt').value === split.artist && $('positivePrompt').value === split.remaining;
     const separate = captions.positive.length > 0;
@@ -459,7 +567,7 @@ const Workbench = (() => {
     });
     if (typeof item.baseNegativePrompt === 'string') $('negativePrompt').value = item.baseNegativePrompt;
     $('tags').value = (Array.isArray(item.tags) ? item.tags : splitTags(item.tags)).join(', ');
-    setSelectedCharacterIds(Characters.inferredArtworkCharacterIds(item));
+    setSelectedCharacterIds(ids);
     $('transparentBg').checked = Boolean(item.transparentBg);
     $('varietyPlus').checked = item.varietyPlus === true;
     $('recipeSelect').value = item.recipeId || '';
@@ -481,7 +589,7 @@ const Workbench = (() => {
     renderRecipeOptions, currentWordSourceIndex, inferredWordSources, WORD_PROMPT_FIELDS,
     promptContainsWord, saveSettings, updateActiveCharacterLabel, setSelectedCharacterIds,
     baseNegativePrompt, applyRecipe, updateActiveRecipeLabel, selectedCharacterIds, useWord,
-    reuseArtwork, trackWordSource, syncArtistRecipe, resetSeedForSource,
+    reuseArtwork, trackWordSource, sceneMarkerAdded, syncArtistRecipe, resetSeedForSource,
     selectedPromptCharacters, syncCharacterNegativePrompt, collectedWordSources, fullPrompt,
     seedReference, buildWordSourceIndex, loadSettings,
   });

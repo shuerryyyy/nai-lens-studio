@@ -52,6 +52,7 @@ const Picker = (() => {
   function renderPickerList() {
     updateSortIcon($('pickerSort'));
     const query = $('pickerSearch').value.trim().toLowerCase();
+    const singleRow = pickerKind === 'character' && typeof pickerTargetId === 'object';
     const list = sortPickerItems(pickerItems.filter(item => !query || item.search.includes(query)));
     if (!$('pickerMultiActions').hidden) {
       $('pickerList').innerHTML = list.map(item => `<label class="picker-check"><input type="checkbox" value="${escapeHTML(item.id)}" ${pickerCharacterSelection.has(item.id) ? 'checked' : ''}><span><b>${escapeHTML(item.name)}</b><span>${escapeHTML(item.source)} · ${escapeHTML(item.value)}</span></span></label>`).join('') || '<div class="empty">没有匹配的人物</div>';
@@ -63,12 +64,12 @@ const Picker = (() => {
       updatePickerCharacterCount();
       return;
     }
-    $('pickerList').innerHTML = list.length ? list.map(item => `<div class="picker-item"><div><b>${escapeHTML(item.name)}</b><span>${escapeHTML(item.source)} · ${escapeHTML(item.value)}</span>${item.favorite ? '<span class="picker-badge">已收藏</span>' : ''}</div><div class="picker-actions"><button class="secondary" data-picker-mode="replace" data-picker-id="${escapeHTML(item.id)}" type="button">替换</button><button class="secondary" data-picker-mode="append" data-picker-id="${escapeHTML(item.id)}" type="button">追加</button></div></div>`).join('') : '<div class="empty"><div><b>没有匹配的内容</b><span>可以搜索名称、正文、分类、标签、备注或来源。</span></div></div>';
+    $('pickerList').innerHTML = list.length ? list.map(item => `<div class="picker-item"><div><b>${escapeHTML(item.name)}</b><span>${escapeHTML(item.source)} · ${escapeHTML(item.value)}</span>${item.favorite ? '<span class="picker-badge">已收藏</span>' : ''}</div><div class="picker-actions"><button class="secondary" data-picker-mode="replace" data-picker-id="${escapeHTML(item.id)}" type="button">${singleRow ? '选择' : '替换'}</button><button ${singleRow ? 'hidden' : ''} class="secondary" data-picker-mode="append" data-picker-id="${escapeHTML(item.id)}" type="button">追加</button></div></div>`).join('') : '<div class="empty"><div><b>没有匹配的内容</b><span>可以搜索名称、正文、分类、标签、备注或来源。</span></div></div>';
     $('pickerList').querySelectorAll('[data-picker-id]').forEach(button => button.onclick = () => {
       const item = pickerItems.find(value => value.id === button.dataset.pickerId);
       if (!item) return;
       if (pickerKind === 'character') {
-        applyPickedCharacters([item.id], button.dataset.pickerMode);
+        applyPickedCharacters([item.id], button.dataset.pickerMode, singleRow ? pickerTargetId : null);
         return;
       }
       Folders.recordLibraryUse(item.libraryType, item.recordId);
@@ -91,21 +92,16 @@ const Picker = (() => {
     });
   }
 
-  function applyPickedCharacters(ids, mode) {
-    const target = $('characterPrompt');
+  function applyPickedCharacters(ids, mode, target = null) {
     const append = mode === 'append';
-    const existing = append ? Workbench.selectedPromptCharacters().map(character => character.id) : [];
+    const existing = append ? Workbench.selectedCharacterIds() : [];
     const added = ids.filter(id => !existing.includes(id));
     if (!added.length) return toast('所选人物已在使用中');
     const people = Characters.characters();
-    const prompts = added.map(id => Characters.characterPrompt(people.find(person => person.id === id)));
-    if (prompts.some(prompt => !prompt)) return toast('人物资料已变化，请重新打开人物选择');
+    const chosen = added.map(id => people.find(person => person.id === id));
+    if (chosen.some(person => !Characters.characterPrompt(person))) return toast('人物资料已变化，请重新打开人物选择');
     Folders.recordLibraryUse('characters', added);
-    Workbench.discardReusedPrompt();
-    target.value = [append ? target.value.trim() : '', ...prompts].filter(Boolean).join(', ');
-    Workbench.setSelectedCharacterIds([...existing, ...added]);
-    Workbench.resetSeedForSource();
-    Workbench.saveSettings();
+    SceneRoles.pick(chosen, append, target);
     closeDialog('pickerDialog');
     toast(`已${append ? '追加' : '替换'} ${added.length} 个人物`);
     return true;
@@ -147,13 +143,13 @@ const Picker = (() => {
     $('pickerSearch').value = typeof viewState.search === 'string' ? viewState.search : '';
     const fieldName = { scene: '画面描述词', clothing: '服装', character: '人物提示词', artist: '画师串', positive: '正面词', negative: '负面词' }[kind];
     $('pickerTitle').textContent = `选择${fieldName}`;
-    $('pickerHelp').textContent = '“替换”会清空当前字段，“追加”会接在后面。';
+    $('pickerHelp').textContent = typeof targetId === 'object' ? '' : '“替换”会清空当前字段，“追加”会接在后面。';
     if (kind === 'character') {
-      const active = new Set(Workbench.selectedPromptCharacters().map(character => character.id));
+      const active = new Set(Workbench.selectedCharacterIds());
       pickerItems = Characters.characters().filter(character => Characters.characterPrompt(character)).map(character => ({
-        ...pickerRecordInfo(character, 'characters'), source: active.has(character.id) ? '当前使用' : '人物',
+        ...pickerRecordInfo(character, 'characters'), source: [active.has(character.id) ? '当前使用' : '人物', ...(character.roles || [])].join(' · '),
         id: character.id, name: character.name, value: Characters.characterPrompt(character), favorite: Boolean(character.favorite),
-        search: searchableText(character.name, Characters.characterPrompt(character), character.tags, character.note, character.sourceUrl)
+        search: searchableText(character.name, Characters.characterPrompt(character), character.roles, character.tags, character.note, character.sourceUrl)
       }));
     } else {
       const recipeItems = kind === 'scene' ? [] : Library.recipes.map(recipe => ({
@@ -168,7 +164,7 @@ const Picker = (() => {
       });
       pickerItems = [...recipeItems, ...wordItems].filter(item => item.value);
     }
-    $('pickerMultiSelectBtn').hidden = kind !== 'character';
+    $('pickerMultiSelectBtn').hidden = kind !== 'character' || typeof targetId === 'object';
     setPickerMulti(false);
     showDialog('pickerDialog');
     requestAnimationFrame(() => {

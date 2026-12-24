@@ -24,14 +24,17 @@ const Generation = (() => {
     const recipe = Library.recipes.find(item => item.id === $('recipeSelect').value);
     const isMedium = $('model').value === 'nai-diffusion-5-full-medium';
     const tags = splitTags($('tags').value);
-    const currentCharacterPrompt = $('characterPrompt').value.trim();
+    const roles = SceneRoles.resolve();
+    const currentCharacterPrompt = roles.marked ? roles.active.map(row => row.text.trim()).join(', ') : $('characterPrompt').value.trim();
     const linkedCharacters = Workbench.selectedPromptCharacters();
     const baseNegativePrompt = Workbench.syncCharacterNegativePrompt(undefined, linkedCharacters).trim();
     const negativePrompt = $('negativePrompt').value.trim();
-    const restored = Workbench.restoredCaptions(currentCharacterPrompt);
+    const restored = !roles.marked && Workbench.restoredCaptions(currentCharacterPrompt);
     const characterCaptions = !($('model').value === 'nai-diffusion-3') && restored?.positive?.length ? restored : null;
     return {
       wordSources: Workbench.collectedWordSources(Object.fromEntries(Workbench.WORD_PROMPT_FIELDS.map(field => [field, $(field).value]))),
+      ...SceneRoles.snapshot(roles),
+      ...(roles.marked ? { sceneExpanded: SceneRoles.expand(roles) } : {}),
       titleFromTags: tags.length > 0,
       title: tags.join(', ') || $('scenePrompt').value.trim().slice(0, 42) || recipe?.name || '未命名镜头',
       scenePrompt: $('scenePrompt').value.trim(), clothingPrompt: $('clothingPrompt').value.trim(), characterPrompt: currentCharacterPrompt,

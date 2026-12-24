@@ -207,7 +207,7 @@ async function copyText(text, button, message = '已复制') {
 }
 
 document.querySelectorAll('.copy-btn[data-copy]').forEach(button => {
-  button.addEventListener('click', () => copyText($(button.dataset.copy).value, button));
+  button.addEventListener('click', () => copyText(button.dataset.copy === 'scenePrompt' ? SceneRoles.expand() : $(button.dataset.copy).value, button));
 });
 
 const switchView = (() => {

@@ -136,7 +136,7 @@
     config = validate(config);
     if (meta.varietyPlus && !config.request.fields.some(field => ['varietyPlus','skipCfgAboveSigma'].includes(field.source))) fail('这个适配文件没有 Variety+ 映射，请关闭 Variety+ 或补充映射');
     const dimensions = /^([0-9]+)x([0-9]+)$/.exec(meta.size || '');
-    const source = { ...meta, varietyPlus: meta.varietyPlus === true, skipCfgAboveSigma: Generation.varietySigma(meta), width: dimensions ? Number(dimensions[1]) : undefined, height: dimensions ? Number(dimensions[2]) : undefined };
+    const source = { ...meta, scenePrompt: meta.sceneExpanded ?? meta.scenePrompt, characterPrompt: meta.sceneExpanded === undefined ? meta.characterPrompt : '', varietyPlus: meta.varietyPlus === true, skipCfgAboveSigma: Generation.varietySigma(meta), width: dimensions ? Number(dimensions[1]) : undefined, height: dimensions ? Number(dimensions[2]) : undefined };
     const body = Object.create(null);
     for (const field of config.request.fields) {
       if (field.source === 'skipCfgAboveSigma' && !source.varietyPlus) continue;

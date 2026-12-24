@@ -488,7 +488,14 @@ html[data-theme] .image-tag-editor {background:var(--input);border:0;border-radi
 #imageDialog[aria-busy="true"] .dialog-inner>:not(.dialog-head) {display:none}
 
 /* Shared library navigation and titles */
-#wordTabs {display:flex;align-items:stretch;border-bottom:1px solid var(--line);margin:0 0 16px}
+/* Let the regular header scroll away only in the word library. */
+body:not(.select-export) .main:has(#view-words.active)>.topbar {position:static}
+#wordTabs {
+  display:flex;align-items:stretch;border-bottom:1px solid var(--line);margin:0 0 16px;
+  position:sticky;top:var(--safe-top,0px);z-index:12;background:var(--topbar)
+}
+.select-export #wordTabs {top:calc(var(--safe-top,0px) + 66px)}
+:is(#wordPanel,#characterPanel) :is(button,input,select) {scroll-margin-top:calc(var(--safe-top,0px) + 52px)}
 #wordTabs button {display:flex;align-items:center;justify-content:center;gap:7px;flex:1;min-width:0;padding:0 2px;min-height:48px;background:transparent;color:var(--muted);border:0;border-bottom:2px solid transparent;cursor:pointer;font-size:13px}
 #wordTabs button:hover {background:var(--input)}
 #wordTabs button[aria-pressed=true] {color:var(--ink);border-bottom-color:currentColor;font-weight:600}
@@ -570,6 +577,8 @@ html[data-theme] .image-tag-editor {background:var(--input);border:0;border-radi
   #view-words .tools {gap:6px}
   #view-words .tools .search {min-width:0;flex:1}
   #wordTabs {margin:-10px 0 12px}
+  .select-export #wordTabs {top:calc(var(--safe-top,0px) + 58px)}
+  #view-words .batch-bar {top:calc(var(--safe-top,0px) + 45px)}
   #wordTabs button {min-height:44px}
   #wordTabs button[aria-pressed=true] {flex:1}
   #wordTabs button[aria-pressed=true] span {display:none}
@@ -809,4 +818,141 @@ html[data-theme] .image-tag-editor {background:var(--input);border:0;border-radi
   #imageDialog .dialog-head {gap:3px;margin-bottom:10px;padding-bottom:10px}
   #imageDialogTitle {font-size:16px}
   #imageDialogPreview {max-height:38dvh}
+}
+
+/* Character identity settings and workbench role controls. */
+:is(#placeholderDialog,#roleDialog,#slotDialog,#promptPreview) .dialog-inner {padding:22px 24px 24px}
+:is(#placeholderDialog,#roleDialog,#slotDialog,#promptPreview) .dialog-head {
+  align-items:center;margin:0 0 18px;padding-bottom:14px;gap:12px
+}
+:is(#placeholderDialog,#roleDialog,#slotDialog,#promptPreview) h2 {
+  font-size:18px;line-height:1.4;overflow-wrap:anywhere
+}
+:is(#roleDialog,#promptPreview) .dialog-actions {margin-top:18px;padding-top:16px}
+:is(#roleDialog,#slotDialog) {width:min(92vw,460px)}
+:is(#roleDialog,#promptPreview,#placeholderDialog) .primary {min-height:40px;padding:9px 18px;font-size:14px;min-width:92px}
+#openPlaceholders {
+  display:flex;align-items:center;width:100%;gap:8px;min-height:44px;padding:16px 0 0;border:0;
+  border-top:1px solid var(--line);background:none;color:var(--ink);font-size:14px;cursor:pointer
+}
+#placeholderCount {margin-left:auto;color:var(--muted);font-size:12px}
+#openPlaceholders .icon {color:var(--muted)}
+#placeholderDialog {width:min(560px,94vw)}
+#placeholderForm,.role-fields,#placeholderCustom {
+  display:grid;grid-template-columns:minmax(0,1.6fr) minmax(120px,1fr);align-items:end;gap:12px
+}
+#placeholderForm .field,.role-fields .field {margin:0;min-width:0}
+#placeholderForm label,.role-fields label {display:block;margin-bottom:7px}
+#placeholderForm :is(input,select),.role-fields :is(input,select) {min-width:0;height:42px;padding:6px 10px}
+#placeholderCustom,#placeholderActions {grid-column:1/-1}
+#placeholderActions {display:flex;justify-content:flex-end;gap:8px}
+#placeholderActions button {flex:none;min-width:88px;min-height:40px;padding:8px 16px}
+#placeholderList:not(:empty),#builtinPlaceholders {margin-top:18px;border-top:1px solid var(--line)}
+#placeholderList>div {
+  display:grid;align-items:center;gap:6px;grid-template-columns:minmax(0,1.3fr) 18px minmax(0,1fr) auto auto;
+  min-height:46px;color:var(--muted);font-size:13px
+}
+#placeholderList>div+div {border-top:1px solid var(--line)}
+#placeholderList span {overflow-wrap:anywhere;white-space:pre-wrap;color:var(--ink)}
+#placeholderList span:nth-child(3) {color:var(--muted);word-break:keep-all}
+#builtinPlaceholders {font-size:13px;line-height:1.7}
+#builtinPlaceholders summary {cursor:pointer;padding:14px 0 0}
+#builtinPlaceholders[open] summary {margin-bottom:10px}
+#builtinPlaceholders>div {display:flex;gap:14px;padding:4px 0;color:var(--muted);word-break:keep-all;overflow-wrap:anywhere}
+#builtinPlaceholders b {flex:none;color:var(--ink);font-weight:500}
+.role-fields {margin-top:18px}
+.role-entry {position:relative;display:flex;align-items:center;margin-top:6px}
+#characterRole {padding-right:46px}
+#addCharacterRole {position:absolute;right:3px}
+.role-options,.role-actions,.row-tools,.person-identities {display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0}
+#characterRoles:not(:empty),#wordRoles:not(:empty) {margin-top:9px}
+#characterRoles,#roleSuggestions {max-height:128px;overflow:auto;padding:2px;align-content:flex-start}
+.role-actions button:not(.flat-tool),.role-chip,.row-title,#slotChoices button {
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;font-size:13px;cursor:pointer;line-height:1.5;
+  color:var(--muted);background:none;border:0;border-radius:var(--control-radius);padding:6px 8px;min-height:34px;
+  overflow-wrap:anywhere;font-weight:400
+}
+.role-actions .icon,.role-chip .icon {flex:none}
+.role-actions button:not(.flat-tool) {font-size:12px}
+.role-actions .icon.sm {width:15px;height:15px}
+.role-chip,.person-identities span {background:var(--input);color:var(--ink);padding:5px 10px;font-size:12px;min-height:30px;max-width:100%;border-radius:var(--control-radius)}
+.role-chip .icon {width:13px;height:13px;color:var(--muted)}
+.role-chip[aria-pressed=true] {color:var(--signal);background:color-mix(in srgb,var(--signal) 10%,var(--bg))}
+.role-chip[aria-pressed=true] .icon {color:inherit}
+.person-identities {margin-bottom:10px}
+.person-identities span {background:var(--lift);color:var(--muted);min-height:0;overflow-wrap:anywhere}
+#sceneAssignments {justify-content:flex-start;gap:5px;margin-top:4px}
+#sceneAssignments .icon {width:17px;height:17px}
+#resetRoles {margin-left:auto}
+#updateTutorial {width:min(460px,94vw);overflow:auto}
+#updateTutorial .dialog-head {margin-bottom:14px}
+#updateTutorialTitle:focus {outline:none}
+#updateTutorialContent {font-size:14px;line-height:1.75}
+#updateTutorialContent p {margin:0 0 12px}
+.tutorial-progress {margin-bottom:8px;color:var(--muted);font-size:12px}
+.tutorial-example {margin:12px 0;padding:10px 12px;border:1px solid var(--line);border-radius:var(--control-radius);background:var(--input);line-height:2}
+.tutorial-marker {padding:3px 8px;border-radius:var(--control-radius);color:var(--signal);background:color-mix(in srgb,var(--signal) 10%,var(--bg))}
+#updateTutorialContent .icon {vertical-align:-.18em;margin-inline:3px}
+#updateTutorialContent .tutorial-note {color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+#updateTutorial .dialog-actions {flex-direction:row}
+#updateTutorial .dialog-actions>* {flex:1;min-width:0}
+#sceneChips {
+  width:100%;padding:11px 12px;max-height:clamp(190px,40vh,390px);resize:vertical;overflow:auto;overscroll-behavior:contain;
+  white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.85;cursor:text;caret-color:var(--signal);
+  background:var(--input);color:var(--ink);border:1px solid var(--line);border-radius:var(--control-radius)
+}
+#sceneChips:hover {border-color:var(--line-hi)}
+#sceneChips:focus {outline:2px solid color-mix(in srgb,var(--signal) 30%,transparent);outline-offset:1px;border-color:var(--signal)}
+#sceneChips .role-chip {
+  display:inline-block;vertical-align:baseline;min-height:26px;padding:3px 8px;font-weight:500;white-space:normal;
+  color:var(--signal);background:color-mix(in srgb,var(--signal) 10%,var(--bg))
+}
+#sceneChips .role-chip:is(:hover,:focus-visible) {background:color-mix(in srgb,var(--signal) 17%,var(--bg))}
+#previewText {white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.9;overflow:auto;max-height:54dvh;user-select:text}
+#slotChoices {display:grid;gap:2px}
+#slotChoices button {display:grid;grid-template-columns:minmax(0,1fr) auto;text-align:left;gap:2px 12px;padding:10px;min-width:0}
+#slotChoices button b {font-size:14px;font-weight:500;color:var(--ink)}
+#slotChoices button span {grid-column:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
+#slotChoices button .icon {grid-column:2;grid-row:1/3}
+#slotChoices button[aria-pressed=true] {background:var(--input)}
+#slotChoices button[aria-pressed=true] :is(b,.icon) {color:var(--signal)}
+#slotDialog .role-actions {margin-top:18px;border-top:1px solid var(--line);padding-top:12px;justify-content:space-between;gap:2px}
+#slotChoices:empty+.role-actions {margin-top:0;border:0;padding:0}
+#slotDialog .role-actions button {color:var(--ink);font-size:13px}
+#slotDialog .role-actions .icon {color:var(--muted)}
+.person-row+.person-row {margin-top:14px}
+.row-tools {flex-wrap:nowrap;gap:3px;margin-bottom:4px}
+.row-title {color:var(--ink);flex:1;justify-content:flex-start;min-width:0;padding-left:0;font-weight:500}
+.row-title span,.row-role {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row-title .icon {flex:none;color:var(--muted);width:14px;height:14px}
+.row-title[aria-expanded=true] .icon {transform:rotate(90deg)}
+.row-role {display:block;max-width:32%;flex-shrink:0;background:var(--lift);color:var(--ink);min-height:26px;padding:4px 9px}
+.person-row.inactive .row-role {background:transparent;color:var(--muted)}
+.person-row textarea {display:block;min-height:84px}
+@media (hover:hover) {
+  #openPlaceholders:hover,#openPlaceholders:hover span {color:var(--signal)}
+  .role-actions button:not(.flat-tool):hover,.role-chip:hover,#slotChoices button:hover {background:var(--lift);color:var(--ink)}
+  .row-title:hover {color:var(--signal)}
+}
+@media (max-width:760px), (max-width:1100px) and (pointer:coarse) {
+  :is(#placeholderDialog,#roleDialog,#slotDialog,#promptPreview) .dialog-inner {padding:12px 16px 16px}
+  :is(#placeholderDialog,#roleDialog,#slotDialog,#promptPreview) .dialog-head {margin-bottom:14px;padding-bottom:8px}
+  :is(#placeholderDialog,#roleDialog,#slotDialog,#promptPreview) h2 {font-size:17px}
+  #placeholderForm,.role-fields,#placeholderCustom {grid-template-columns:minmax(0,1fr) 114px;gap:10px}
+  #placeholderList>div {gap:3px;grid-template-columns:minmax(0,1fr) 16px minmax(0,1fr) auto auto}
+  #placeholderActions button {flex:1}
+  #wordEditorDialog #wordSingleFields:has(#roleTools:not([hidden])) textarea {height:132px}
+  #characterEditorDialog #characterRole {padding-right:44px}
+  #characterRoles,#roleSuggestions {max-height:112px}
+  .row-tools,#sceneAssignments {gap:0}
+  .row-tools .flat-tool.icon-btn,#addCharacterRole {min-width:36px;width:36px;flex-basis:36px;height:40px;min-height:40px}
+  .row-role {max-width:26%;padding:5px 7px}
+  #sceneChips {font-size:16px}
+  .role-actions button:not(.flat-tool),.role-options button {min-height:36px}
+  #slotDialog .role-actions button {padding:6px 4px}
+}
+@media(max-width:360px) {
+  #slotDialog .role-actions button,#roleTools button {font-size:12px;gap:4px;padding-inline:3px}
+  #placeholderList>div {font-size:12px}
+  .row-tools .flat-tool.icon-btn {min-width:32px;width:32px;flex-basis:32px}
 }
