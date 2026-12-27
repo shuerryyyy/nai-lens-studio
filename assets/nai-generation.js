@@ -480,9 +480,10 @@ const Generation = (() => {
       } catch {
         // A valid image can lack readable generation metadata.
       }
+      const generationNumber = await Library.nextGenerationNumber();
       if (latestUrl) URL.revokeObjectURL(latestUrl);
       latestUrl = URL.createObjectURL(blob);
-      latestArtwork = { ...meta, blob, createdAt: Date.now(), imported: false };
+      latestArtwork = { ...meta, blob, generationNumber, createdAt: Date.now(), imported: false };
       $('resultImage').src = latestUrl;
       $('resultImage').hidden = false;
       $('emptyStage').hidden = true;

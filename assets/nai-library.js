@@ -4,6 +4,34 @@ const Library = (() => {
   // Shared gallery metadata. Only this module replaces the lists or updates cached fields.
   let recipesCache = [];
   let artworksCache = [];
+  const generationKey = 'nai_studio_generation_number';
+  let lastGeneration = 0;
+
+  // Old downloads used the gallery ID. New generations keep their own number
+  // because imports and restores also allocate gallery IDs.
+  function artworkNumber(item) {
+    const value = item.generationNumber;
+    return Number.isSafeInteger(value) && value > 0 ? value : item.id;
+  }
+
+  async function syncGenerationNumber(reserve = false) {
+    const update = () => {
+      let saved = 0;
+      try { saved = Number(localStorage.getItem(generationKey)) || 0; }
+      catch { /* Keep the image downloadable even if preferences are blocked. */ }
+      if (!Number.isSafeInteger(saved) || saved < 0) saved = 0;
+      lastGeneration = Math.max(lastGeneration, saved);
+      if (reserve) lastGeneration++;
+      if (lastGeneration > saved) StudioStorage.savePreference(generationKey, String(lastGeneration));
+      return lastGeneration;
+    };
+    // Read and increment under one lock when several tabs finish together.
+    if (navigator.locks) {
+      try { return await navigator.locks.request(generationKey, update); }
+      catch { /* Some local file contexts disallow locks. */ }
+    }
+    return update();
+  }
 
   async function migrateLegacyData() {
     if (localStorage.getItem(MIGRATION_KEY)) return;
@@ -51,6 +79,12 @@ const Library = (() => {
     await Folders.refreshCollections();
     recipesCache = (await StudioStorage.dbAll('recipes')).map(item => StudioStorage.normalizeLibraryRecord(item, 'recipe')).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
     artworksCache = (await StudioStorage.backupArtworkMetadata({ omitEncodings: true })).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    const previous = lastGeneration;
+    for (const item of artworksCache) {
+      const number = artworkNumber(item);
+      if (!item.imported && Number.isSafeInteger(number) && number > lastGeneration) lastGeneration = number;
+    }
+    if (lastGeneration > previous) await syncGenerationNumber();
     Workbench.renderRecipeOptions();
     Recipes.renderRecipes();
     Gallery.renderImageLibrary();
@@ -117,7 +151,8 @@ const Library = (() => {
 
   return Object.freeze({
     updateFavorite, updateRecipeUsage, pickParams, bindImageAction, refreshData, recipeViews,
-    artworkSearchText, artworksForView, migrateLegacyData,
+    artworkSearchText, artworksForView, migrateLegacyData, artworkNumber,
+    nextGenerationNumber: () => syncGenerationNumber(true),
     get recipes() { return recipesCache; },
     get artworks() { return artworksCache; },
   });

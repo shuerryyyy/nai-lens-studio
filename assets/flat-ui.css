@@ -812,6 +812,44 @@ body:not(.select-export) .main:has(#view-words.active)>.topbar {position:static}
 #imageDialogTitle {font-size:18px;overflow-wrap:anywhere}
 #imageDialogMeta {font-size:12px;margin:3px 0 0;line-height:1.5}
 #imageDialogPreview {display:block;max-height:41dvh}
+.image-preview-frame {position:relative}
+.image-zoom-open,#imageZoom button {
+  display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;cursor:pointer;
+  color:#fff;background:transparent;touch-action:none
+}
+#imageZoom .zoom-close,.zoom-controls {
+  position:absolute;background:rgb(16 18 22 / 72%);border-radius:24px;
+  box-shadow:inset 0 0 0 1px rgb(255 255 255 / 16%)
+}
+.image-zoom-open {position:absolute;width:38px;height:38px;z-index:4;touch-action:manipulation}
+.image-zoom-open[hidden] {display:none}
+.image-zoom-open .icon {
+  width:27px;height:27px;padding:5px;color:#252b34;border-radius:7px;
+  background:rgb(255 255 255 / 76%);box-shadow:0 1px 4px rgb(0 0 0 / 12%);
+  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)
+}
+#imageZoom .icon {width:21px;height:21px}
+html:has(#imageZoom[open]),body:has(#imageZoom[open]) .app {overflow:hidden;overscroll-behavior:none}
+#imageZoom {
+  position:fixed;inset:0;margin:0;padding:0;border:0;width:100%;max-width:none;
+  height:100vh;height:100dvh;max-height:none;overflow:hidden;background:#101114;
+  overscroll-behavior:none;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none
+}
+#imageZoom::backdrop {background:#101114}
+#zoomCanvas {position:absolute;inset:0;overflow:hidden;touch-action:none}
+#zoomCanvas.zoomed {cursor:grab}
+#zoomCanvas.zoomed:active {cursor:grabbing}
+#zoomImage {display:block;width:100%;height:100%;object-fit:contain;pointer-events:none}
+#imageZoom .zoom-close {top:calc(12px + env(safe-area-inset-top));right:calc(12px + env(safe-area-inset-right))}
+.zoom-controls {bottom:calc(16px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);display:flex}
+#imageZoom #zoomReset {width:72px;font-variant-numeric:tabular-nums}
+#imageZoom button {border-radius:24px}
+#imageZoom button:disabled {opacity:.4;cursor:default}
+@media (hover:hover) {
+  .image-zoom-open:hover .icon {background:#fff;color:#101114}
+  #imageZoom .zoom-close:hover {background:rgb(16 18 22 / 92%)}
+  #imageZoom .zoom-controls button:enabled:hover {background:rgb(255 255 255 / 14%)}
+}
 @media(max-width:760px), (max-width:1100px) and (pointer:coarse) {
   #imageDialog {width:min(600px,calc(100vw - 36px));top:calc(var(--nai-viewport-top,0px) + var(--nai-viewport-height,100dvh) * .09);max-height:calc(var(--nai-viewport-height,100dvh) * .82)}
   #imageDialog .dialog-inner {padding:14px}
@@ -884,18 +922,6 @@ body:not(.select-export) .main:has(#view-words.active)>.topbar {position:static}
 #sceneAssignments {justify-content:flex-start;gap:5px;margin-top:4px}
 #sceneAssignments .icon {width:17px;height:17px}
 #resetRoles {margin-left:auto}
-#updateTutorial {width:min(460px,94vw);overflow:auto}
-#updateTutorial .dialog-head {margin-bottom:14px}
-#updateTutorialTitle:focus {outline:none}
-#updateTutorialContent {font-size:14px;line-height:1.75}
-#updateTutorialContent p {margin:0 0 12px}
-.tutorial-progress {margin-bottom:8px;color:var(--muted);font-size:12px}
-.tutorial-example {margin:12px 0;padding:10px 12px;border:1px solid var(--line);border-radius:var(--control-radius);background:var(--input);line-height:2}
-.tutorial-marker {padding:3px 8px;border-radius:var(--control-radius);color:var(--signal);background:color-mix(in srgb,var(--signal) 10%,var(--bg))}
-#updateTutorialContent .icon {vertical-align:-.18em;margin-inline:3px}
-#updateTutorialContent .tutorial-note {color:var(--muted);font-size:13px;overflow-wrap:anywhere}
-#updateTutorial .dialog-actions {flex-direction:row}
-#updateTutorial .dialog-actions>* {flex:1;min-width:0}
 #sceneChips {
   width:100%;padding:11px 12px;max-height:clamp(190px,40vh,390px);resize:vertical;overflow:auto;overscroll-behavior:contain;
   white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.85;cursor:text;caret-color:var(--signal);

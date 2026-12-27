@@ -1,5 +1,112 @@
 'use strict';
 
+// The two previews already display the original Blob. Keep the selected URL
+// on a separate image so a later generation cannot replace the open view.
+(() => {
+  const dialog = $('imageZoom'), canvas = $('zoomCanvas'), image = $('zoomImage');
+  const pointers = new Map();
+  let scale = 1, x = 0, y = 0;
+
+  function fittedSize(img) {
+    const fit = Math.min(img.clientWidth / img.naturalWidth, img.clientHeight / img.naturalHeight);
+    return { width: img.naturalWidth * fit, height: img.naturalHeight * fit };
+  }
+
+  for (const preview of [$('resultImage'), $('imageDialogPreview')]) {
+    const button = preview.nextElementSibling;
+    function placeButton() {
+      button.hidden = !preview.naturalWidth || !preview.clientWidth || !preview.clientHeight;
+      if (button.hidden) return;
+      // Anchor to the visible picture, excluding the object-fit gutters.
+      const { width, height } = fittedSize(preview);
+      button.style.right = (preview.clientWidth - width) / 2 + 8 + 'px';
+      button.style.top = (preview.clientHeight - height) / 2 + 8 + 'px';
+    }
+    new ResizeObserver(placeButton).observe(preview);
+    preview.addEventListener('load', placeButton);
+    preview.addEventListener('error', placeButton);
+    button.onclick = () => {
+      if (!preview.naturalWidth || !preview.complete) return;
+      image.alt = preview.alt;
+      image.src = preview.src;
+      showDialog(dialog.id);
+      reset();
+    };
+  }
+
+  function render() {
+    if (!dialog.open || !image.naturalWidth) return;
+    const { width, height } = fittedSize(image);
+    // Let every corner reach the center, even under the floating controls.
+    const limit = (offset, size) => {
+      const edge = scale > 1 ? size * scale / 2 : 0;
+      return Math.min(edge, Math.max(-edge, offset));
+    };
+    x = limit(x, width);
+    y = limit(y, height);
+    image.style.transform = `translate(${x}px,${y}px) scale(${scale})`;
+    canvas.classList.toggle('zoomed', scale > 1);
+    $('zoomReset').textContent = Math.round(scale * 100) + '%';
+    $('zoomOut').disabled = scale === 1;
+    $('zoomIn').disabled = scale === 16;
+  }
+  function reset() {
+    scale = 1;
+    x = y = 0;
+    render();
+  }
+  image.onload = render;
+  new ResizeObserver(render).observe(canvas);
+  dialog.addEventListener('close', () => {
+    if (dialog.open) return;
+    for (const pointer of pointers.values()) pointer.cancel();
+    image.removeAttribute('src');
+    image.style.transform = '';
+  });
+
+  // Keep the pixel under the mouse or pinch midpoint anchored while scaling.
+  function zoom(factor, cx = 0, cy = 0, dx = 0, dy = 0) {
+    const next = Math.min(16, Math.max(1, scale * factor));
+    x = cx + dx + (x - cx) * next / scale;
+    y = cy + dy + (y - cy) * next / scale;
+    scale = next;
+    render();
+  }
+  $('zoomIn').onclick = () => zoom(1.5);
+  $('zoomOut').onclick = () => zoom(1 / 1.5);
+  $('zoomReset').onclick = reset;
+  dialog.addEventListener('wheel', event => {
+    event.preventDefault();
+    const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? canvas.clientHeight : 1;
+    const factor = Math.exp(-event.deltaY * unit * (event.ctrlKey ? 0.01 : 0.002));
+    zoom(factor, event.clientX - canvas.clientWidth / 2, event.clientY - canvas.clientHeight / 2);
+  }, { passive: false });
+  for (const type of ['touchmove', 'gesturestart', 'gesturechange', 'gestureend']) {
+    dialog.addEventListener(type, event => event.preventDefault(), { passive: false });
+  }
+
+  function gesture() {
+    const [a, b = a] = pointers.values();
+    return {
+      cx: (a.x + b.x - canvas.clientWidth) / 2,
+      cy: (a.y + b.y - canvas.clientHeight) / 2,
+      distance: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y))
+    };
+  }
+  canvas.addEventListener('pointerdown', event => {
+    if (event.button !== 0 || pointers.size >= 2) return;
+    const point = { x: event.clientX, y: event.clientY };
+    point.cancel = trackPointerDrag(event, canvas, move => {
+      const before = gesture();
+      point.x = move.clientX;
+      point.y = move.clientY;
+      const after = gesture();
+      zoom(after.distance / before.distance, before.cx, before.cy, after.cx - before.cx, after.cy - before.cy);
+    }, () => pointers.delete(event.pointerId));
+    if (point.cancel) pointers.set(event.pointerId, point);
+  });
+})();
+
 const ImageDialog = (() => {
   // Image preview, actions, move confirmation and download lifecycle.
   let batchShareDownloading = false;
@@ -296,7 +403,8 @@ const ImageDialog = (() => {
   }
 
   function artworkFilename(item, share = false) {
-    const name = item.titleFromTags ? safeFilenamePart(item.title) : `NAI_${item.id || Date.now()}_${safeFilenamePart(item.model)}`;
+    const number = Library.artworkNumber(item) || item.createdAt || Date.now();
+    const name = `NAI_${number}_${safeFilenamePart(item.model)}`;
     if (share) return `${name}_分享版.jpg`;
     const extension = item.blob.type === 'image/jpeg' ? 'jpg' : item.blob.type === 'image/webp' ? 'webp' : 'png';
     return `${name}.${extension}`;

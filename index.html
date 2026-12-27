@@ -2,6 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
+<meta name="application-version" content="2.32.13">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <meta name="description" content="本地优先的 NovelAI 生图与提示词档案工具，集中管理配方、人物、散词、图片和生成参数。">
@@ -26,7 +27,7 @@ window.addEventListener('unhandledrejection', event => {
 </script>
 <script src="./assets/jszip.min.js?v=acc7e41455a80765"></script>
 <link rel="stylesheet" href="./assets/nai-base.css?v=4278afff42666cc7">
-<link rel="stylesheet" href="./assets/flat-ui.css?v=4e0133f8a9a1a8e8">
+<link rel="stylesheet" href="./assets/flat-ui.css?v=c7a86c9bdd1c7e2b">
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png">
 <meta name="mobile-web-app-capable" content="yes">
@@ -70,6 +71,7 @@ FORM: 动画制作曝光表，候选方向第 6，seed 350de12c；状态变化�
 <symbol id="i-library" viewBox="0 0 24 24"><path d="m16 6 4 14M12 6v14M8 8v12M4 4v16"/></symbol>
 <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/></symbol>
 <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14m-7-7v14"/></symbol>
+<symbol id="i-expand-image" viewBox="0 0 24 24"><path d="M14 4h6v6m0-6-7 7M10 20H4v-6m0 6 7-7"/></symbol>
 <symbol id="i-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></symbol>
 <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 2.8 2.84 5.75 6.35.92-4.6 4.48 1.09 6.32L12 17.29l-5.68 2.98 1.09-6.32-4.6-4.48 6.35-.92z"/></symbol>
 <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
@@ -150,7 +152,7 @@ FORM: 动画制作曝光表，候选方向第 6，seed 350de12c；状态变化�
             <details class="sheet config-sheet" id="apiConfig"><summary class="section-head" style="cursor:pointer;margin:0;padding:0;border:0"><h2>连接设置与 API 预设</h2><span id="apiStatus">尚未配置 Token</span></summary><div style="margin-top:16px"><section class="api-preset-panel"><div class="api-preset-bar"><div class="field"><label for="apiPresetSelect">已保存站点</label><select id="apiPresetSelect"><option value="">选择 API 预设</option></select></div><button class="secondary" id="saveApiPresetBtn" type="button">保存当前</button><button class="danger-btn" id="deleteApiPresetBtn" type="button">删除</button></div><div class="field"><label for="apiPresetName">预设名称</label><input id="apiPresetName"></div><label class="check"><input type="checkbox" id="presetSaveToken">将 Token 一并保存在此浏览器的预设中</label><p class="security-note">API 预设只保存在当前浏览器，不写入备份。公用设备上不要保存 Token。</p></section><div class="config-grid"><div class="field"><label for="apiMode">连接方式</label><select id="apiMode"><option value="official">NovelAI 官方直连</option><option value="proxy">第三方 / 兼容站点</option></select></div><div class="field"><label for="endpoint">接口地址</label><input id="endpoint" value="https://image.novelai.net/ai/generate-image"></div></div><p class="endpoint-hint">路径提示：大多数第三方兼容站点需要在域名后补上 <code>/v1/images/generations</code>；NovelAI 官方接口仍使用 <code>/ai/generate-image</code>。最终以服务商说明为准。</p><details class="connect-guide api-adapter-panel" id="apiAdapterPanel"><summary>接口适配文件 <span id="apiAdapterSummary">自动识别</span></summary><div class="field"><label for="apiAdapterSelect">当前适配</label><select id="apiAdapterSelect"><option value="">自动识别 / 默认格式</option></select></div><div class="adapter-actions"><button class="secondary" id="importApiAdapter" type="button">导入适配文件</button><button class="icon-btn" id="exportApiAdapter" type="button" aria-label="导出当前适配文件" disabled><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg></button><button class="icon-btn" id="removeApiAdapter" type="button" aria-label="移除当前适配文件" disabled><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg></button></div><p class="adapter-status" id="apiAdapterStatus" role="status"></p><p id="apiAdapterMessage" role="status"></p><details class="adapter-preview"><summary>查看适用地址与参数对应关系</summary><div id="apiAdapterPreview"></div></details><div class="adapter-check"><button class="secondary" id="checkApiAdapter" type="button">本地检查适配</button><p id="adapterCheckResult" class="adapter-status" role="status"></p><pre id="adapterCheckPreview" aria-label="适配请求预览，已隐藏提示词" hidden></pre></div><details class="adapter-help"><summary>让 AI 制作适配文件</summary><p>复制完整说明，与站点的接口文档一起交给 AI。生成 JSON 后导入，先做本地检查，再保存到 API 预设；说明和导出文件不包含这里填写的密钥。</p><button class="secondary" id="copyAdapterInstructions" type="button">复制给 AI 的适配说明</button><div class="adapter-actions"><label class="sr-only" for="adapterExampleKind">适配文件示例</label><select id="adapterExampleKind"><option value="yesnai">YesNAI 示例</option><option value="aurora">Aurora 示例</option></select><button class="secondary" id="downloadAdapterExample" type="button">下载示例</button><button class="secondary" id="downloadAdapterSchema" type="button">下载格式规范</button></div><div id="adapterInstructionsFallback" hidden><label for="adapterInstructionsText">完整适配说明（可手动复制）</label><textarea id="adapterInstructionsText" readonly rows="8"></textarea></div><p class="adapter-limit-note">首版支持单次文生图及 JSON、图片、ZIP 返回；暂不支持 Vibe、排队轮询、流式或特殊签名。格式检查通过后，仍需从返回原图核对参数。</p></details><input id="apiAdapterFile" type="file" accept=".json,application/json" hidden></details><div class="field"><label for="token">Access Token / API Key</label><input id="token" type="password" autocomplete="off"></div><label class="check"><input type="checkbox" id="rememberToken">在此浏览器记住当前 Token（不使用预设时生效）</label><p class="security-note">官方直连可能被浏览器跨域策略拦截；遇到 Failed to fetch 时请改用可信站点。不要把带 Token 的浏览器数据交给他人。</p><details class="connect-guide"><summary>第一次连接与 V5 Full 检查</summary><ol><li>从你自己的 NovelAI 账户会话或受信服务商控制台取得 Token；本工具不会代为申请。</li><li>官方模型 ID 为 <code>nai-diffusion-5-full</code>；第三方站点还必须在它自己的模型白名单中开放 V5 Full。</li><li>先套用小尺寸测试参数生成一张；成功后再提高尺寸和步数。</li></ol><button class="secondary" id="testPresetBtn" type="button">套用低成本测试参数</button></details><details class="connect-guide error-guide"><summary>生图失败与常见报错</summary><dl><dt>400 / 422</dt><dd>参数格式、模型名或采样器不被该站点支持；先换小尺寸与默认参数，并确认站点已开放 V5 Full。</dd><dt>401 / 403</dt><dd>Token 无效、过期或没有权限；重新复制 Token，并确认没有多余空格。</dd><dt>402</dt><dd>常见于余额或点数不足。</dd><dt>404</dt><dd>接口路径不对；第三方站点优先检查是否缺少 <code>/v1/images/generations</code>。</dd><dt>429</dt><dd>请求过快或触发额度限制，稍后再试。</dd><dt>500–599</dt><dd>服务商服务器异常，通常不是提示词问题。</dd><dt>Failed to fetch</dt><dd>常见于跨域、网络、证书或地址错误；换浏览器也无法绕过服务端跨域限制。</dd></dl></details><section class="danger-zone"><div><b>清除本机全部数据</b><span>删除图片、配方、人物、散词、API 预设与本机设置。请先下载备份。</span></div><button class="danger-btn" id="clearAllDataBtn" type="button">清除全部数据</button></section></div></details>
           </div>
           <section class="sheet result-sheet" aria-live="polite" aria-atomic="true">
-            <div class="stage" id="stage"><div class="empty-stage" id="emptyStage"><div class="frame-no">A-01</div><b>等待第一张镜头</b><span>生成结果会在这里出现，并自动进入图片档案。</span></div><img id="resultImage" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="最新生成结果" hidden></div>
+            <div class="stage" id="stage"><div class="empty-stage" id="emptyStage"><div class="frame-no">A-01</div><b>等待第一张镜头</b><span>生成结果会在这里出现，并自动进入图片档案。</span></div><img id="resultImage" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="最新生成结果" hidden><button class="image-zoom-open" type="button" aria-label="查看大图" title="查看大图" hidden><svg class="icon" aria-hidden="true"><use href="#i-expand-image"/></svg></button></div>
             <div class="result-meta"><div role="status"><div class="status" id="status">准备就绪</div><div class="status-detail" id="statusDetail">默认模型：NAI Diffusion V5 Full</div></div><div class="result-actions"><button class="icon-btn" id="previewPrompt" type="button" aria-label="预览完整提示词"><svg class="icon"><use href="#i-scan-line"/></svg></button><button class="icon-btn" id="copyAllBtn" title="复制完整提示词" aria-label="复制完整提示词"><svg class="icon"><use href="#i-copy"/></svg></button><a class="copy-btn with-text" id="downloadLatest" title="下载保留 NovelAI 元数据的原图" aria-label="下载原图" hidden><svg class="icon sm"><use href="#i-download"/></svg><span>原图</span></a><button class="copy-btn with-text" id="downloadLatestJpeg" type="button" title="重新编码为不含提示词元数据的 JPG" aria-label="下载不含提示词元数据的 JPG 分享版" hidden><svg class="icon sm"><use href="#i-download"/></svg><span>JPG 分享版</span></button></div></div>
           </section>
         </div>
@@ -263,7 +265,16 @@ FORM: 动画制作曝光表，候选方向第 6，seed 350de12c；状态变化�
 
 <!-- Cached v2.32.8 binds this before all gallery actions. Keep it outside the visible toolbar. -->
 <button type="button" id="imageCopyAll" hidden disabled style="display:none"></button>
-<dialog class="dialog" id="imageDialog"><div class="dialog-inner"><div class="dialog-head"><h2 id="imageDialogTitle">图片记录</h2><button class="icon-btn flat-tool" id="imageFavorite" aria-label="收藏图片" type="button"><svg class="icon"><use href="#i-star"/></svg></button><button class="icon-btn" type="button" data-close-dialog="imageDialog" aria-label="关闭">×</button><div class="image-dialog-meta-row"><p id="imageDialogMeta"></p><span id="imageDialogOrder"></span></div></div><img class="image-dialog-preview" id="imageDialogPreview" alt="图片预览"><div class="image-parameter-strip" id="imageParameterStrip"></div><div class="image-prompt-details" id="imagePromptDetails"></div><section class="image-prompt-row" id="imageReturnedRecord"></section><div class="image-tag-editor"><div class="field"><label for="imageTags">图片标签 </label><input id="imageTags"></div><button class="secondary" id="saveImageTags" type="button">保存图片标签</button></div><div class="image-actions"><button class="secondary" id="imageMove" type="button">更换关联配方</button><button class="secondary" id="imageSetCover" type="button">设为配方封面</button><button class="primary" id="imageReuse" type="button">带回创作台再生成</button><button class="secondary" id="imageDownload" type="button">下载原图</button><button class="secondary" id="imageDownloadJpeg" type="button">下载 JPG 分享版</button><button class="danger-btn" id="imageDelete" type="button">删除这张图片</button></div></div></dialog>
+<dialog id="imageZoom" aria-label="查看大图">
+  <div id="zoomCanvas"><img id="zoomImage" draggable="false" alt=""></div>
+  <button class="zoom-close" type="button" data-close-dialog="imageZoom" aria-label="关闭大图" autofocus><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
+  <div class="zoom-controls">
+    <button id="zoomOut" type="button" aria-label="缩小"><svg class="icon" aria-hidden="true"><use href="#i-minus"/></svg></button>
+    <button id="zoomReset" type="button" aria-label="重置缩放" title="重置缩放">100%</button>
+    <button id="zoomIn" type="button" aria-label="放大"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
+  </div>
+</dialog>
+<dialog class="dialog" id="imageDialog"><div class="dialog-inner"><div class="dialog-head"><h2 id="imageDialogTitle">图片记录</h2><button class="icon-btn flat-tool" id="imageFavorite" aria-label="收藏图片" type="button"><svg class="icon"><use href="#i-star"/></svg></button><button class="icon-btn" type="button" data-close-dialog="imageDialog" aria-label="关闭">×</button><div class="image-dialog-meta-row"><p id="imageDialogMeta"></p><span id="imageDialogOrder"></span></div></div><div class="image-preview-frame"><img class="image-dialog-preview" id="imageDialogPreview" alt="图片预览"><button class="image-zoom-open" type="button" aria-label="查看大图" title="查看大图" hidden><svg class="icon" aria-hidden="true"><use href="#i-expand-image"/></svg></button></div><div class="image-parameter-strip" id="imageParameterStrip"></div><div class="image-prompt-details" id="imagePromptDetails"></div><section class="image-prompt-row" id="imageReturnedRecord"></section><div class="image-tag-editor"><div class="field"><label for="imageTags">图片标签 </label><input id="imageTags"></div><button class="secondary" id="saveImageTags" type="button">保存图片标签</button></div><div class="image-actions"><button class="secondary" id="imageMove" type="button">更换关联配方</button><button class="secondary" id="imageSetCover" type="button">设为配方封面</button><button class="primary" id="imageReuse" type="button">带回创作台再生成</button><button class="secondary" id="imageDownload" type="button">下载原图</button><button class="secondary" id="imageDownloadJpeg" type="button">下载 JPG 分享版</button><button class="danger-btn" id="imageDelete" type="button">删除这张图片</button></div></div></dialog>
 <dialog class="dialog" id="backupPicker" aria-labelledby="pickTitle">
   <div class="dialog-inner">
     <div class="dialog-head"><h2 id="pickTitle">自选导入</h2><button type="button" class="icon-btn" data-close-dialog="backupPicker" aria-label="关闭">×</button></div>
@@ -308,7 +319,7 @@ FORM: 动画制作曝光表，候选方向第 6，seed 350de12c；状态变化�
 <script src="./assets/nai-studio.js?v=2289c8bc1864576a"></script>
 <script src="./assets/nai-storage.js?v=5af007f61c0afb32"></script>
 <script src="./assets/nai-drag.js?v=aecb45ca104116c8"></script>
-<script src="./assets/nai-library.js?v=5643ab61694490b6"></script>
+<script src="./assets/nai-library.js?v=0db77ebec78a4ad7"></script>
 <script src="./assets/nai-scene-roles.js?v=13f8a05d6acb3b14"></script>
 <script src="./assets/nai-workbench.js?v=403360c05318a1e5"></script>
 <script src="./assets/nai-settings.js?v=fe2fed99f52b6b36"></script>
@@ -318,10 +329,10 @@ FORM: 动画制作曝光表，候选方向第 6，seed 350de12c；状态变化�
 <script src="./assets/nai-selection.js?v=040d63214f0be75a"></script>
 <script src="./assets/nai-word-gallery.js?v=cf35f058c385c774"></script>
 <script src="./assets/nai-words.js?v=81a631cab1e2c1c2"></script>
-<script src="./assets/nai-image-dialog.js?v=3e3c1719eae8b6ae"></script>
+<script src="./assets/nai-image-dialog.js?v=720b8bf1b462b440"></script>
 <script src="./assets/nai-picker.js?v=34efd4bac3b71638"></script>
 <script src="./assets/nai-image-metadata.js?v=337e10f5f3ea02ae"></script>
-<script src="./assets/nai-generation.js?v=0a2bfe45bdd7cdac"></script>
+<script src="./assets/nai-generation.js?v=4cfb8527bc115cd8"></script>
 <script src="./assets/nai-backup.js?v=1157ea285dfe09a9"></script>
 <script src="./assets/nai-backup-restore.js?v=7a6a57f6aa504352"></script>
 <script src="./assets/nai-backup-export.js?v=6bf494804c1adcb5"></script>
@@ -331,7 +342,7 @@ FORM: 动画制作曝光表，候选方向第 6，seed 350de12c；状态变化�
 <script src="./assets/nai-features.js?v=0fba35536eb15966"></script>
 <script src="./assets/flat-controls.js?v=b85a6758d3870349"></script>
 <script src="./assets/nai-thumbnails.js?v=fc045fe7ba45f1b8"></script>
-<script src="./assets/nai-boot.js?v=d44d99a60870e6af"></script>
+<script src="./assets/nai-boot.js?v=ea70210259d624aa"></script>
 <script>
 if (document.documentElement.dataset.scriptFailure) {
   clearTimeout(window.__naiBootTimer);

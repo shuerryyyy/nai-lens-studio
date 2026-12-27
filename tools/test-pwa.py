@@ -88,9 +88,7 @@ def verify_records(page):
 def open_app(page, url):
     page.goto(url)
     page.wait_for_function("document.documentElement.dataset.stage === 'ready'")
-    skip = page.locator("#updateTutorial").get_by_role("button", name="否", exact=True)
-    if skip.is_visible():
-        skip.click()
+    assert not page.locator("#updateTutorial").count()
     notice = page.get_by_role("button", name="知道了", exact=True)
     if notice.is_visible():
         notice.click()
@@ -310,7 +308,7 @@ def main():
             mobile(browser, playwright.devices, url)
             context = browser.new_context()
             page = context.new_page()
-            open_app(page, (ROOT / "download/nai-lens-studio-v2.32.12-standalone.html").as_uri())
+            open_app(page, (ROOT / "download/nai-lens-studio-v2.32.13-standalone.html").as_uri())
             assert page.locator("link[rel=manifest]").count() == 0
             print("PASS  downloadable HTML opens via file://")
             context.close()
