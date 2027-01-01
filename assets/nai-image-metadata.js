@@ -137,6 +137,16 @@ function normalizeModel(value = '') {
   return model.includes('v3') || model.includes('diffusion-3') ? 'nai-diffusion-3' : '';
 }
 
+function readGuidanceOptions(raw) {
+  const options = {};
+  const rescale = raw.cfg_rescale ?? raw.cfgRescale;
+  if ((typeof rescale === 'number' || typeof rescale === 'string' && rescale.trim())
+      && Number(rescale) >= 0 && Number(rescale) <= 1) options.cfgRescale = Number(rescale);
+  const decrisper = raw.dynamic_thresholding ?? raw.dynamicThresholding ?? raw.decrisper;
+  if (typeof decrisper === 'boolean') options.decrisper = decrisper;
+  return options;
+}
+
 function readVarietyPlus(raw) {
   for (const key of ['skip_cfg_above_sigma', 'skipCfgAboveSigma']) {
     if (!Object.hasOwn(raw, key)) continue;
@@ -161,6 +171,7 @@ function extractNovelAIMetadata(png) {
     rawPrompt: prompt, artistPrompt: split.artist, positivePrompt: split.remaining, splitWarning: split.warning,
     negativePrompt: negative, model, size: width && height ? `${width}x${height}` : '',
     steps: numeric(json.steps), scale: numeric(json.scale ?? json.cfg_scale),
+    ...readGuidanceOptions(json),
     seed: json.seed != null ? String(json.seed) : '', sampler: typeof json.sampler === 'string' ? json.sampler : '',
     varietyPlus: readVarietyPlus(json),
     noiseSchedule: json.noise_schedule || json.noiseSchedule || '', raw: { ...png.text, parsed: json }

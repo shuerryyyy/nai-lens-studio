@@ -15,6 +15,9 @@ const Recipes = (() => {
   }
 
   function fillRecipeEditor(recipe = {}, useDefaults = false) {
+    const hasLook = SceneRoles.snapshot().characterRows.some(row => row.formId || row.outfitId);
+    $('recipeLooksWrap').hidden = !hasLook;
+    $('recipeLooks').checked = false;
     const params = recipe.defaultParams || {};
     $('recipeEditId').value = recipe.id || '';
     $('recipeName').value = recipe.name || '';
@@ -32,6 +35,8 @@ const Recipes = (() => {
     scale.max = Math.max(20, Number(params.scale) || 0);
     scale.step = useDefaults ? '0.1' : 'any';
     scale.value = params.scale ?? '';
+    $('recipeCfgRescale').value = params.cfgRescale ?? '';
+    $('recipeDecrisper').value = typeof params.decrisper === 'boolean' ? String(params.decrisper) : '';
     setRecipeSelectValue($('recipeModel'), params.model || '');
     const sampler = params.sampler || (useDefaults ? 'k_euler_ancestral' : '');
     setRecipeSelectValue($('recipeSampler'), sampler, samplerName(sampler));
@@ -54,6 +59,7 @@ const Recipes = (() => {
       defaultParams: Generation.collectMeta()
     } : {};
     fillRecipeEditor(recipe || draft, !recipe);
+    $('recipeLooks').checked = prefillCurrent && !$('recipeLooksWrap').hidden;
     openLibraryEditor('recipeDialog', 'recipeName');
   }
 
@@ -64,6 +70,7 @@ const Recipes = (() => {
     const now = Date.now();
     return {
       ...old,
+      ...($('recipeLooks').checked && !ImageImport.active ? SceneRoles.snapshot() : {}),
       id: old?.id || makeId(),
       name: $('recipeName').value.trim(),
       artistPrompt: $('recipeArtist').value.trim(),
@@ -80,6 +87,8 @@ const Recipes = (() => {
       defaultParams: {
         ...initialParams,
         model: $('recipeModel').value || undefined,
+        cfgRescale: $('recipeCfgRescale').value === '' ? undefined : $('recipeCfgRescale').valueAsNumber,
+        decrisper: $('recipeDecrisper').value === '' ? undefined : $('recipeDecrisper').value === 'true',
         scale: $('recipeScale').value.trim() === '' ? undefined : Number($('recipeScale').value),
         steps: $('recipeSteps').value === '' ? undefined : Number($('recipeSteps').value),
         sampler: $('recipeSampler').value || undefined,
@@ -99,12 +108,12 @@ const Recipes = (() => {
     try {
       const id = $('recipeEditId').value;
       const old = id ? await StudioStorage.dbGet('recipes', id) : null;
-      if (id && !old) throw new Error('配方已被删除，请重新打开编辑器');
+      if (id && (!old || old.deletedAt)) throw new Error('配方已被删除，请重新打开编辑器');
       const recipe = readRecipeEditor(old, old?.defaultParams || Library.pickParams(Generation.collectMeta()));
       await StudioStorage.dbPut('recipes', recipe);
       saved = true;
       closeDialog('recipeDialog');
-      await Library.refreshData();
+      await Library.refreshData({ recipesOnly: true });
       Workbench.applyRecipe(Library.recipes.find(item => item.id === recipe.id));
       toast(id ? '配方已更新' : '配方档案已创建');
     } catch (error) { toast(saved ? `配方已保存，但后续更新未完成：${error.message}。请刷新查看。` : `操作失败：${error.message}`); }
@@ -238,7 +247,7 @@ const Recipes = (() => {
       $('favoriteRecipe').onclick = async () => {
       try {
         const updated = await StudioStorage.patchRecipe(recipe.id, current => ({ favorite: !current.favorite, updatedAt: Date.now() }));
-        await Library.refreshData();
+        await Library.refreshData({ recipesOnly: true });
         inspectRecipe(Library.recipes.find(item => item.id === recipe.id));
         toast(updated.favorite ? '已收藏配方' : '已取消收藏');
       } catch (error) { toast(`保存失败：${error.message}`); }
@@ -263,7 +272,7 @@ const Recipes = (() => {
     await StudioStorage.patchRecipe(recipe.id, () => ({ manualOrder: (ranks.length ? Math.min(...ranks) : 0) - 1, updatedAt: Date.now() }));
     $('gallerySort').value = 'manual';
     Workbench.saveSettings();
-    await Library.refreshData();
+    await Library.refreshData({ recipesOnly: true });
     inspectRecipe(Library.recipes.find(item => item.id === recipe.id));
     toast('已切换为手动顺序，并把这份配方移到最前');
   }
@@ -275,8 +284,8 @@ const Recipes = (() => {
     const ids = new Set(records.map(recipe => recipe.id));
     const count = Library.artworks.filter(item => ids.has(item.recipeId)).length;
     const label = ids.size === 1 ? `配方“${records[0].name}”` : `所选的 ${ids.size} 份配方`;
-    if (!confirm(`删除${label}？其中 ${count} 张图片会解除配方关联，图片保留在图库中。`)) return;
-    await StudioStorage.deleteGalleryRecipe([...ids]);
+    if (!confirm(`将${label}移入回收站？${count} 张图片仍保留，恢复配方后重新显示关联。`)) return;
+    await StudioStorage.changeTrash('recipes', [...ids], 'move');
     if (ids.has($('recipeSelect').value)) {
       $('recipeSelect').value = '';
       Workbench.updateActiveRecipeLabel();

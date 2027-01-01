@@ -140,16 +140,18 @@ const Vibes = (() => {
     if (image && !image.startsWith('data:')) image = 'data:image/png;base64,' + validVibeBase64(image,MAX_IMAGE_BYTES*1.4);
     image = safeVibeImage(image);
     if (!image && !encodings.length) throw new Error('文件里没有可用的原图或 Vibe 编码');
-    return {id:String(source.id || makeId()),type:'asset',name:String(source.name || '导入的 Vibe').slice(0,200),tags:splitTags(Array.isArray(source.tags)?source.tags.join(','):source.tags),favorite:Boolean(source.favorite),image,thumbnail:safeVibeImage(source.thumbnail,1024*1024),encodings,createdAt:Number(source.createdAt)||Date.now(),updatedAt:Date.now()};
+    return {...source,id:String(source.id || makeId()),type:'asset',name:String(source.name || '导入的 Vibe').slice(0,200),tags:splitTags(Array.isArray(source.tags)?source.tags.join(','):source.tags),favorite:Boolean(source.favorite),image,thumbnail:safeVibeImage(source.thumbnail,1024*1024),encodings,createdAt:Number(source.createdAt)||Date.now(),updatedAt:Date.now()};
   }
   async function planVibeImport(sources) {
     if (!Array.isArray(sources) || sources.length>1000) throw new Error('Vibe 库格式无效或记录过多');
     const existing = await StudioStorage.dbAll('vibes'), records=[], idMap=new Map();
+    records.before = new Map(existing.map(row => [row.id, JSON.stringify(row)]));
     const byHash=new Map();
     for (const record of existing.filter(item=>item.type==='asset')) byHash.set(await Backup.blobFingerprint(new Blob([record.image||JSON.stringify(record.encodings)])),record);
     for (const source of sources.filter(item=>item?.type!=='bundle')) {
       const record=normalizeVibeAsset(source), hash=await Backup.blobFingerprint(new Blob([record.image||JSON.stringify(record.encodings)]));
-      const matched=byHash.get(hash);
+      const candidate=byHash.get(hash);
+      const matched=candidate && (candidate.id===record.id || !candidate.deletedAt && !record.deletedAt && !candidate.transferId && !record.transferId) ? candidate : null;
       if (matched) {
         idMap.set(String(source.id||record.id),matched.id);
         const merged={...matched,tags:[...new Set([...(matched.tags||[]),...record.tags])],favorite:matched.favorite||record.favorite,encodings:[...(matched.encodings||[])]};
@@ -166,8 +168,8 @@ const Vibes = (() => {
       const items=cleanVibeSelection(source.items).map(item=>({...item,id:idMap.get(item.id)||item.id}));
       if(items.some(item=>![...existing,...records].some(record=>record.id===item.id&&record.type==='asset')))throw new Error('Vibe 组合缺少关联素材，请连同素材一起导入');
       const name=String(source.name||'导入组合').slice(0,200);
-      const matched=[...existing,...records].find(item=>item.type==='bundle'&&item.name===name&&JSON.stringify(item.items)===JSON.stringify(items));
-      const record={id:matched?.id||makeId(),type:'bundle',name,items,createdAt:matched?.createdAt||Date.now()};
+      const matched=[...existing,...records].find(item=>item.type==='bundle'&&item.id===source.id&&item.name===name&&JSON.stringify(item.items)===JSON.stringify(items));
+      const record=matched || {...source,id:(source.id && ![...existing,...records].some(item=>item.id===source.id) ? String(source.id) : makeId()),type:'bundle',name,items,createdAt:Number(source.createdAt)||Date.now()};
       if(!records.some(item=>item.id===record.id))records.push(record);
       if(source.id)idMap.set(String(source.id),record.id);
     }
@@ -199,7 +201,7 @@ const Vibes = (() => {
     if(vibeSelection.length<16&&!vibeSelection.some(item=>item.id===records[0].id))vibeSelection.push({id:records[0].id,strength:.6,information:1,enabled:true});
     saveVibeSelection();renderVibePanel();
   }
-  async function refreshVibes() { vibeCache=await StudioStorage.dbAll('vibes');renderVibePanel();if($('vibeDialog').open)renderVibeLibrary(); }
+  async function refreshVibes() { vibeCache=(await StudioStorage.dbAll('vibes')).filter(StudioStorage.active);renderVibePanel();if($('vibeDialog').open)renderVibeLibrary(); }
   function renderVibePanel() {
     if(!$('vibeSelection'))return;
     const supported=vibeSupported($('model').value);
@@ -222,7 +224,12 @@ const Vibes = (() => {
       const record=vibeCache.find(item=>item.id===button.getAttribute(`data-vibe-${action}`));if(!record)return;
       if(action==='mix'){restoreVibeSelection(record.items);closeDialog('vibeDialog');return;}
       if(action==='export'){exportVibeRecords(record);return;}
-      if(action==='delete'){if(!confirm(`删除“${record.name}”？本地素材删除后，引用它的组合将移除此项。`))return;const tx=StudioStorage.transaction('vibes','readwrite');const done=new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);});tx.objectStore('vibes').delete(record.id);for(const mix of vibeCache.filter(item=>item.type==='bundle'&&item.id!==record.id))tx.objectStore('vibes').put({...mix,items:mix.items.filter(item=>item.id!==record.id)});await done;vibeSelection=vibeSelection.filter(item=>item.id!==record.id);saveVibeSelection();}
+      if(action==='delete'){
+        if(!confirm(`将“${record.name}”移入回收站？组合引用将保留。`))return;
+        await StudioStorage.changeTrash('vibes',[record.id],'move');
+        vibeSelection=vibeSelection.filter(item=>item.id!==record.id);
+        saveVibeSelection();
+      }
       if(action==='favorite')await StudioStorage.dbPut('vibes',{...record,favorite:!record.favorite});
       if(action==='edit'){const name=prompt('素材/组合名称',record.name);if(name===null)return;if(!name.trim())throw new Error('名称不能为空');const tags=record.type==='asset'?prompt('标签，用逗号分隔',(record.tags||[]).join(', ')):'';if(tags===null)return;await StudioStorage.dbPut('vibes',{...record,name:name.trim().slice(0,200),tags:splitTags(tags),updatedAt:Date.now()});}
       await refreshVibes();

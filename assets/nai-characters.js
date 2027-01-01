@@ -24,6 +24,68 @@ const Characters = (() => {
     return Object.keys(characterFieldLabels).map(key => character[key]?.trim()).filter(Boolean).join(', ');
   }
 
+  let looks = { forms: [], outfits: [] };
+  function editLooks(person = {}) {
+    looks = { forms: structuredClone(person.forms || []), outfits: structuredClone(person.outfits || []) };
+    $('lookEditor').open = false;
+    renderLooks();
+  }
+
+  function renderLooks() {
+    const host = $('lookOptions');
+    host.replaceChildren();
+    for (const key of ['forms', 'outfits']) for (const item of looks[key]) {
+      const form = key === 'forms', label = form ? '形态' : '服装';
+      const group = document.createElement('div');
+      group.className = 'field';
+      group.innerHTML = '<b></b><input required><textarea></textarea><div class="archive-actions"><button type="button" class="secondary">复制方案</button><button type="button" class="danger-btn">删除方案</button></div>';
+      const name = group.querySelector('input'), text = group.querySelector('textarea');
+      group.firstChild.textContent = label;
+      name.value = item.name;
+      name.setAttribute('aria-label', label + '名称');
+      name.oninput = () => {
+        item.name = name.value;
+        if (form) for (const select of host.querySelectorAll('select')) {
+          const option = [...select.options].find(option => option.value === item.id);
+          if (option) option.text = item.name;
+        }
+      };
+      text.value = item.text;
+      text.required = form;
+      text.setAttribute('aria-label', label + '提示词');
+      text.oninput = () => { item.text = text.value; };
+      if (!form) {
+        const bind = document.createElement('select');
+        bind.setAttribute('aria-label','适用形态');
+        bind.add(new Option('通用服装',''));
+        for (const entry of looks.forms) bind.add(new Option(entry.name,entry.id));
+        bind.value = item.formId || '';
+        bind.onchange = () => { item.formId = bind.value; };
+        text.before(bind);
+      }
+      group.querySelector('.secondary').onclick = () => addLook(key, item);
+      group.querySelector('.danger-btn').onclick = () => {
+        if (form && looks.outfits.some(outfit => outfit.formId === item.id)) return toast('请先更改关联服装的适用形态');
+        if (!confirm('删除该' + label + '方案？保存人物后生效，原有图片快照保留。')) return;
+        looks[key] = looks[key].filter(entry => entry !== item);
+        renderLooks();
+      };
+      host.append(group);
+    }
+  }
+
+  function addLook(key, source) {
+    const name = key === 'forms' ? '形态' : '服装';
+    looks[key].push({ text: '', ...source, id: makeId(), name: source ? source.name + ' 副本' : name + (looks[key].length + 1) });
+    renderLooks();
+    const field = [...$('lookOptions').querySelectorAll('input')][key === 'forms' ? looks.forms.length-1 : looks.forms.length+looks.outfits.length-1];
+    field.select();
+    field.focus();
+  }
+  $('addForm').onclick = () => addLook('forms');
+  $('addOutfit').onclick = () => addLook('outfits');
+  $('lookOptions').addEventListener('invalid', () => { $('lookEditor').open = true; }, true);
+
   // Saved identities are matching metadata, never part of the character prompt.
   const roleInput = $('characterRole');
   let selectedRoles = new Set();
@@ -71,6 +133,7 @@ const Characters = (() => {
 
   function resetCharacterForm() {
     selectedRoles.clear();
+    editLooks();
     $('characterForm').reset();
     $('characterEditId').value = '';
     $('characterFormTitle').textContent = '新增人物';
@@ -81,6 +144,7 @@ const Characters = (() => {
   function openCharacterEditor(id) {
     const character = characters().find(item => item.id === id);
     if (!character) return;
+    editLooks(character);
     $('characterEditId').value = character.id;
     $('characterName').value = character.name || '';
     selectedRoles = new Set(character.roles || []);
@@ -219,10 +283,11 @@ const Characters = (() => {
       try { saveCharacters(list); } catch (error) { return toast(`保存失败：${error.message}`); }
       toast(character.favorite ? '已收藏人物' : '已取消收藏');
     });
-    listElement.querySelectorAll('[data-character-delete]').forEach(button => button.onclick = () => {
+    listElement.querySelectorAll('[data-character-delete]').forEach(button => button.onclick = async () => {
       const character = characters().find(item => item.id === button.dataset.characterDelete);
-      if (!character || !confirm(`删除人物“${character.name}”？`)) return;
-      try { saveCharacters(characters().filter(item => item.id !== character.id)); }
+      if (!character || !confirm(`将人物“${character.name}”移入回收站？`)) return;
+      try { await StudioStorage.changeTrash('characters', [character.id], 'move');
+        renderCharacters(); SceneRoles.render(); Workbench.updateActiveCharacterLabel(); Gallery.renderImageLibrary(); }
       catch (error) { return toast(`删除失败：${error.message}`); }
       toast('人物档案已删除');
     });
@@ -235,8 +300,11 @@ const Characters = (() => {
       const list = characters();
       const editId = $('characterEditId').value;
       const old = list.find(item => item.id === editId);
+      if (editId && !old) return toast('人物已删除，请重新打开编辑器');
+      if (looks.forms.some(item => !item.text.trim()) || [...looks.forms, ...looks.outfits].some(item => !item.name.trim()))
+        return toast('请填写方案名称和形态外貌');
       const character = {
-        ...old,
+        ...old, ...looks,
         id: editId || makeId(), name: $('characterName').value.trim(),
         roles: [...selectedRoles],
         fullPrompt: $('characterFullPrompt').value.trim(), gender: $('characterGender').value.trim(),

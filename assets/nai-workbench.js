@@ -9,7 +9,7 @@ const Workbench = (() => {
 
   const settingFields = [
     'scenePrompt', 'clothingPrompt', 'characterPrompt', 'characterSelectIds', 'artistPrompt', 'positivePrompt', 'negativePrompt', 'model',
-    'size', 'recipeSelect', 'tags', 'steps', 'scale', 'seed', 'sampler',
+    'size', 'recipeSelect', 'tags', 'steps', 'scale', 'cfgRescale', 'decrisper', 'seed', 'sampler',
     'noiseSchedule', 'varietyPlus', 'transparentBg', 'apiMode', 'endpoint', 'rememberToken', 'gallerySort', 'wordSort', 'characterSort', 'librarySort', 'enableVibe', 'syncSceneMarkers'
   ];
 
@@ -61,7 +61,13 @@ const Workbench = (() => {
     $('followRecipeSteps').hidden = !manualSteps || $('steps').disabled;
     const variety = Generation.varietySupported($('model').value) && $('varietyPlus').checked;
     $('varietyState').textContent = $('varietyPlus').disabled ? '当前模型不支持' : variety ? '已开启' : '已关闭';
+    const rescale = $('cfgRescale');
+    if (rescale.validity.valid) $('rescaleSlider').value = rescale.value || '0';
+    const extras = [];
+    if (!rescale.disabled && rescale.validity.valid && rescale.valueAsNumber > 0) extras.push('Rescale\u00a0' + rescale.valueAsNumber);
+    if (!$('decrisper').disabled && $('decrisper').checked) extras.push('Decrisper');
     $('advancedSummary').textContent = `${$('steps').value || 28} Steps · Guidance ${$('scale').value || 7} · ${samplerName($('sampler').value)} · ${$('noiseSchedule').value || 'karras'}${variety ? ' · Variety+' : ''}`;
+    if (extras.length) $('advancedSummary').textContent += ' · ' + extras.join(' · ');
   }
 
   let characterNegativeSuffix = '';
@@ -122,9 +128,10 @@ const Workbench = (() => {
     followSceneEdits(data.scenePrompt);
     data.sceneLinks = sceneLinks;
     data.regularSampling = regularSampling;
-    StudioStorage.savePreference(SETTINGS_KEY, JSON.stringify(data));
+    const saved = StudioStorage.savePreference(SETTINGS_KEY, JSON.stringify(data));
     Settings.updateApiStatus();
     updateAdvancedSummary();
+    return saved;
   }
 
   function loadSettings() {
@@ -193,6 +200,8 @@ const Workbench = (() => {
       ? (model.endsWith('full') ? 'V5 Full · 长提示词、多角色与透明背景' : 'V5 Curated · 更干净、聚焦的训练集')
       : (model.includes('4-5') ? 'V4.5 · 兼容传统 TAG 与角色提示' : model.includes('diffusion-4-') ? 'V4 · 多角色与 Vibe 参考' : 'Anime V3 · 传统标签模型');
     $('steps').disabled = isMedium;
+    $('cfgRescale').disabled = $('rescaleSlider').disabled = isMedium;
+    $('decrisper').disabled = model !== 'nai-diffusion-3';
     $('sampler').disabled = isMedium;
     $('varietyPlus').disabled = !Generation.varietySupported(model);
     $('negativePrompt').disabled = isMedium;
@@ -295,6 +304,11 @@ const Workbench = (() => {
 
   function applyRecipe(recipe, includeParams = true) {
     if (!recipe) return;
+    if (Array.isArray(recipe.characterRows) && recipe.characterRows.length &&
+        JSON.stringify(recipe.characterRows) !== JSON.stringify(SceneRoles.snapshot().characterRows) &&
+        confirm('这份配方含人物形态与服装。同步载入人物快照？取消则保留当前人物。')) {
+      SceneRoles.restore(recipe, Characters.characters().map(person => person.id));
+    }
     reusedImagePrompt = null;
     trackedWordSources = trackedWordSources.filter(source => !['artistPrompt', 'positivePrompt', 'negativePrompt'].includes(source.field));
     $('artistPrompt').value = recipe.artistPrompt || '';
@@ -409,7 +423,7 @@ const Workbench = (() => {
       }
       if (matches.length !== 1) return toast('标记已留在创作台，未找到唯一的原文位置');
       const { link, range } = matches[0];
-      const list = StudioStorage.readLocalLibrary(WORDS_KEY, 'word');
+      const list = StudioStorage.readLocalLibrary(WORDS_KEY, 'word').filter(StudioStorage.active);
       const word = list.find(item => item.id === link.wordId && item.kind === 'scene');
       if (!word || word.content !== link.content) return toast('来源画面词已变更，标记仅留在创作台');
       const source = word.content.replace(/\r\n?/g, '\n');
@@ -492,6 +506,10 @@ const Workbench = (() => {
     toast('已放入创作台');
   }
 
+  $('rescaleSlider').oninput = () => {
+    $('cfgRescale').value = $('rescaleSlider').value;
+    $('cfgRescale').dispatchEvent(new Event('input', { bubbles: true }));
+  };
   $('model').addEventListener('change', () => { updateModelUI(); saveSettings(); });
   $('characterPrompt').addEventListener('input', () => {
     const ids = selectedCharacterIds();
@@ -518,6 +536,8 @@ const Workbench = (() => {
     $('size').value = '512x768';
     $('steps').value = '28';
     $('scale').value = '7';
+    $('cfgRescale').value = '0';
+    $('decrisper').checked = false;
     $('sampler').value = 'k_euler_ancestral';
     $('noiseSchedule').value = 'karras';
     $('varietyPlus').checked = false;
@@ -570,6 +590,8 @@ const Workbench = (() => {
     setSelectedCharacterIds(ids);
     $('transparentBg').checked = Boolean(item.transparentBg);
     $('varietyPlus').checked = item.varietyPlus === true;
+    $('cfgRescale').value = params.cfgRescale ?? item.cfgRescale ?? 0;
+    $('decrisper').checked = (params.decrisper ?? item.decrisper) === true;
     $('recipeSelect').value = item.recipeId || '';
     updateActiveRecipeLabel();
     updateModelUI();

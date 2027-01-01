@@ -9,9 +9,9 @@ const Folders = (() => {
 
   function normalizeCollection(item) {
     if (!item || !COLLECTION_TYPES.includes(item.libraryType) || typeof item.name !== 'string' || !item.name.trim()) throw new Error('备份中的文件夹资料无效');
-    return { id: String(item.id || makeId()), libraryType: item.libraryType, name: item.name.trim().slice(0, 200), createdAt: Number(item.createdAt) || Date.now(), updatedAt: Number(item.updatedAt) || Date.now(), ...(Number.isSafeInteger(item.manualOrder) ? { manualOrder: item.manualOrder } : {}), ...(typeof item.transferId === 'string' ? { transferId: item.transferId } : {}) };
+    return { ...item, id: String(item.id || makeId()), libraryType: item.libraryType, name: item.name.trim().slice(0, 200), createdAt: Number(item.createdAt) || Date.now(), updatedAt: Number(item.updatedAt) || Date.now(), ...(Number.isSafeInteger(item.manualOrder) ? { manualOrder: item.manualOrder } : {}), ...(typeof item.transferId === 'string' ? { transferId: item.transferId } : {}) };
   }
-  async function refreshCollections() { collectionsCache = (await StudioStorage.dbAll('collections')).map(normalizeCollection); }
+  async function refreshCollections() { collectionsCache = (await StudioStorage.dbAll('collections')).filter(StudioStorage.active).map(normalizeCollection); }
   function orderedCollections(type) {
     return collectionsCache.filter(item => item.libraryType === type)
       .map((item, index) => ({ item, rank: item.manualOrder ?? index, index }))
@@ -54,25 +54,9 @@ const Folders = (() => {
   async function removeCollection(folderId) {
     const folder = collectionsCache.find(item => item.id === folderId);
     if (!folder) return;
-    const type = folder.libraryType;
-    const localKey = type === 'words' ? WORDS_KEY : type === 'characters' ? CHARACTERS_KEY : '';
-    const previous = localKey ? localStorage.getItem(localKey) : null;
-    try {
-      if (localKey) {
-        const kind = type === 'words' ? 'word' : 'character';
-        const records = StudioStorage.readLocalLibrary(localKey, kind);
-        StudioStorage.writeLocalLibrary(localKey, kind, records.map(item => item.folderId === folderId
-          ? { ...item, folderId: '', updatedAt: Date.now() } : item));
-      }
-      if (localKey) await StudioStorage.dbDelete('collections', folderId);
-      else await StudioStorage.deleteCollectionAndDetach(folder);
-    } catch (error) {
-      if (localKey) previous === null ? localStorage.removeItem(localKey) : localStorage.setItem(localKey, previous);
-      throw error;
-    }
+    await StudioStorage.changeTrash('collections', [folder.id], 'move');
     await refreshCollections();
-    if (!localKey) await Library.refreshData();
-    else renderCollectionLibrary(type);
+    renderCollectionLibrary(folder.libraryType);
   }
 
   // Store only order changes, using fresh records in one transaction so renames and
@@ -90,7 +74,7 @@ const Folders = (() => {
         const request = store.getAll();
         request.onsuccess = () => {
           try {
-            const folders = request.result.filter(item => item.libraryType === type);
+            const folders = request.result.filter(item => !item.deletedAt && item.libraryType === type);
             if (ids.length !== folders.length || new Set(ids).size !== ids.length || folders.some(item => !ids.includes(item.id))) throw new Error('文件夹已变化，请重新排序');
             const order = new Map(ids.map((id, index) => [id, index]));
             for (const folder of folders) store.put({ ...folder, manualOrder: order.get(folder.id), updatedAt: Date.now() });
@@ -213,7 +197,7 @@ const Folders = (() => {
         };
         const remove = quietTool('trash', `删除文件夹：${folder.name}`); remove.classList.add('danger-btn');
         remove.onclick = async () => {
-          if (!confirm(`删除文件夹“${folder.name}”？其中的内容不会删除，将移回“未归入文件夹”。`)) return;
+          if (!confirm(`将文件夹“${folder.name}”移入回收站？内容保留，恢复时自动归位。`)) return;
           try { await removeCollection(folder.id); toast('文件夹已删除，内容已保留'); } catch (error) { toast(error.message); }
         };
         header.append(rename, remove);
@@ -295,7 +279,7 @@ const Folders = (() => {
     disclosure.append(content); panel.replaceWith(disclosure);
     disclosure.addEventListener('toggle', () => StudioStorage.savePreference('nai_vibe_expanded', String(disclosure.open)));
     Vibes.renderVibePanel();
-    await refreshCollections(); Words.renderWords(); Characters.renderCharacters();
+    // Boot loads all four libraries once, after legacy migration.
   }
 
   function resetCollections() { collectionsCache = []; }

@@ -171,6 +171,8 @@
                 "seed",
                 "noiseSchedule",
                 "transparentBg",
+                "cfgRescale",
+                "decrisper",
                 "varietyPlus",
                 "skipCfgAboveSigma"
               ]

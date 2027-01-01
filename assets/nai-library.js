@@ -38,7 +38,7 @@ const Library = (() => {
     const legacyArtworks = await StudioStorage.dbAll('artworks');
     const grouped = new Map();
     legacyArtworks.forEach(item => {
-      if (item.recipeId || !item.category || item.category === '未分类') return;
+      if (item.deletedAt || item.recipeId || !item.category || item.category === '未分类') return;
       if (!grouped.has(item.category)) grouped.set(item.category, []);
       grouped.get(item.category).push(item);
     });
@@ -69,16 +69,27 @@ const Library = (() => {
 
   function pickParams(source = {}) {
     const result = {};
-    ['model', 'size', 'steps', 'scale', 'sampler', 'noiseSchedule', 'varietyPlus', 'transparentBg', 'vibes'].forEach(key => {
+    ['model', 'size', 'steps', 'scale', 'sampler', 'noiseSchedule', 'cfgRescale', 'decrisper', 'varietyPlus', 'transparentBg', 'vibes'].forEach(key => {
       if (source[key] !== undefined) result[key] = source[key];
     });
     return result;
   }
 
-  async function refreshData() {
+  async function loadRecipes() {
+    recipesCache = (await StudioStorage.dbAll('recipes')).filter(StudioStorage.active).map(item => StudioStorage.normalizeLibraryRecord(item, 'recipe')).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  }
+
+  async function refreshData({ recipesOnly = false } = {}) {
+    if (recipesOnly) {
+      await loadRecipes();
+      Workbench.renderRecipeOptions();
+      Recipes.renderRecipes();
+      Gallery.renderImageLibrary();
+      return;
+    }
     await Folders.refreshCollections();
-    recipesCache = (await StudioStorage.dbAll('recipes')).map(item => StudioStorage.normalizeLibraryRecord(item, 'recipe')).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-    artworksCache = (await StudioStorage.backupArtworkMetadata({ omitEncodings: true })).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    await loadRecipes();
+    artworksCache = (await StudioStorage.backupArtworkMetadata({ omitEncodings: true })).filter(StudioStorage.active).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
     const previous = lastGeneration;
     for (const item of artworksCache) {
       const number = artworkNumber(item);
@@ -113,12 +124,13 @@ const Library = (() => {
 
   function artworksForView(recipe) {
     if (recipe.virtualKind === 'search') return artworksCache.filter(item => recipe.artworkIds.includes(item.id));
-    return artworksCache.filter(item => recipe.virtual ? !item.recipeId : item.recipeId === recipe.id);
+    return artworksCache.filter(item => recipe.virtual ? !recipesCache.some(row => row.id === item.recipeId) : item.recipeId === recipe.id);
   }
 
   function recipeViews() {
     const list = [...recipesCache];
-    const uncategorized = artworksCache.filter(item => !item.recipeId);
+    const active = new Set(recipesCache.map(item => item.id));
+    const uncategorized = artworksCache.filter(item => !active.has(item.recipeId));
     if (uncategorized.length) list.unshift({
       id: '__uncategorized__', name: '未关联配方', artistPrompt: '', positivePrompt: '',
       negativePrompt: '', tags: ['待整理'], coverArtworkId: null, virtual: true, updatedAt: Date.now()

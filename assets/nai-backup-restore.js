@@ -14,7 +14,7 @@ const BackupRestore = (() => {
     const incomingRevision = revision(incoming), existingRevision = revision(existing);
     if (!incomingRevision || incomingRevision <= existingRevision) return { record: { ...existing }, changed: false };
     const record = { ...existing };
-    const editable = ['name', 'fullPrompt', 'negativePrompt', ...Object.keys(Characters.characterFieldLabels), 'roles', 'tags', 'favorite', 'note', 'sourceUrl', 'author'];
+    const editable = ['name', 'fullPrompt', 'negativePrompt', ...Object.keys(Characters.characterFieldLabels), 'roles', 'forms', 'outfits', 'tags', 'favorite', 'note', 'sourceUrl', 'author'];
     for (const key of editable) {
       // An explicit empty value is an edit; a field absent in old formats is not.
       if (Object.prototype.hasOwnProperty.call(incoming, key)) record[key] = incoming[key];
@@ -30,6 +30,15 @@ const BackupRestore = (() => {
     }
     const merged = { ...existing };
     const before = JSON.stringify(merged);
+    // Role markers are part of the scene text. Only a shared backup identity
+    // can establish that a changed prompt is a revision of the same word.
+    const scene = type === 'word' && existing.kind === 'scene' && incoming.kind === 'scene';
+    if (scene && existing.transferId && existing.transferId === incoming.transferId
+        && Number(existing.updatedAt) > 0 && Number.isFinite(Number(incoming.updatedAt))
+        && Number(incoming.updatedAt) > Number(existing.updatedAt)
+        && SceneRoles.hasMarker(incoming.content)) {
+      merged.content = incoming.content;
+    }
     merged.tags = [...new Set([...(existing.tags || []), ...(incoming.tags || [])])];
     ['name', 'category', 'note', 'author', 'sourceUrl', 'transferId', 'folderId'].forEach(key => {
       if (!merged[key] && incoming[key]) merged[key] = incoming[key];
@@ -63,7 +72,7 @@ const BackupRestore = (() => {
       merged.characterId = merged.characterIds[0] || '';
     }
     const changed = before !== JSON.stringify(merged);
-    if (changed) merged.updatedAt = Math.max(existing.updatedAt || 0, incoming.updatedAt || 0, type === 'character' ? 0 : Date.now());
+    if (changed) merged.updatedAt = Math.max(existing.updatedAt || 0, incoming.updatedAt || 0, type === 'character' || scene ? 0 : Date.now());
     return { record: merged, changed };
   }
 
@@ -91,9 +100,14 @@ const BackupRestore = (() => {
     incoming.forEach(source => {
       const oldKey = String(source.id ?? '');
       const contentKey = keyFn(source);
-      const fallback = contentKey && byContent.get(contentKey);
-      const hasDifferentRecipeIdentity = type === 'recipe' && source.transferId && fallback?.transferId;
-      const matched = (source.transferId && byTransferId.get(source.transferId)) || (!hasDifferentRecipeIdentity && fallback);
+      const sameId = byId.get(oldKey);
+      const fallback = contentKey && (sameId && keyFn(sameId) === contentKey ? sameId : byContent.get(contentKey));
+      const differentIdentity = fallback && (
+        source.transferId && fallback.transferId ||
+        Boolean(source.deletedAt) !== Boolean(fallback.deletedAt) ||
+        type !== 'recipe' && oldKey && oldKey !== String(fallback.id) && !source.transferId && !fallback.transferId
+      );
+      const matched = (source.transferId && byTransferId.get(source.transferId)) || (!differentIdentity && fallback);
       if (matched) {
         if (oldKey) idMap.set(oldKey, matched.id);
         const merged = mergeRecord(matched, source, type);
@@ -129,14 +143,21 @@ const BackupRestore = (() => {
 
   function normalizeBackupPayload(input) {
     if (!input || typeof input !== 'object') throw new Error('备份内容不是有效对象');
+    if (Number(input.version ?? input.data?.version) > 9) throw new Error('备份版本较新，请升级镜头台后再恢复');
     const nested = input.data && typeof input.data === 'object' ? input.data : {};
     const source = { ...nested, ...input };
+    if (Array.isArray(input)) {
+      if (input.some(row => !row || !['content','prompt','value'].some(key => typeof row[key] === 'string')))
+        throw new Error('未识别的旧词库列表');
+      source.words = input;
+    }
     const readArray = names => {
       for (const name of names) {
         const value = source[name];
         if (Array.isArray(value)) return value;
         if (typeof value === 'string') {
-          try { const parsed = JSON.parse(value); if (Array.isArray(parsed)) return parsed; } catch {}
+          try { const parsed = JSON.parse(value); if (Array.isArray(parsed)) return parsed; }
+          catch { throw new Error('备份中的资料列表损坏'); }
         }
         if (value && typeof value === 'object') return Object.values(value);
       }
@@ -148,6 +169,12 @@ const BackupRestore = (() => {
     const characterSource = readArray(['characters', 'characterLibrary', 'charactersLibrary', 'people']);
     const vibeSource = readArray(['vibeRecords', 'vibes']);
     const collectionSource = readArray(['collections']);
+    for (const list of [collectionSource, artworkSource, recipeSource, wordSource, characterSource, vibeSource]) {
+      for (const field of ['id', 'transferId']) {
+        const keys = list.map(item => String(item?.[field] ?? '')).filter(Boolean);
+        if (new Set(keys).size !== keys.length) throw new Error('备份存在重复编号，请先检查原文件');
+      }
+    }
     const recognized = collectionSource.length || artworkSource.length || recipeSource.length || wordSource.length || characterSource.length || vibeSource.length || source.app || source.version;
     if (!recognized) throw new Error('没有找到图片、配方、人物或散词数据，请确认选择的是镜头台 JSON 备份');
     return {
@@ -161,9 +188,22 @@ const BackupRestore = (() => {
     };
   }
 
-  async function analyzeBackupImport(data, restoreRecipeLinks = false) {
+  function snapshot(rows) {
+    return new Map(rows.map(row => [row.id, JSON.stringify(row)]));
+  }
+
+  async function analyzeBackupImport(data, restoreRecipeLinks = false, check = () => {}) {
     data = normalizeBackupPayload(data);
-    const collectionPlan = prepareRecordPlan(data.collections, await StudioStorage.dbAll('collections'), item => `${item.libraryType}:${item.name.trim().toLocaleLowerCase()}`, 'collection');
+    const part = data.backupSet;
+    if (part && (!Number.isSafeInteger(part.index) || !Number.isSafeInteger(part.total) ||
+        part.index < 1 || part.index > part.total || !part.id)) throw new Error('备份分卷信息无效');
+    if (part?.counts) {
+      for (const type of ['artworks','recipes','words','characters','vibeRecords','collections'])
+        if (part.counts[type] !== data[type].length) throw new Error('备份分卷记录不完整，请核对文件');
+    }
+    const folders = await StudioStorage.dbAll('collections');
+    const before = { collections: snapshot(folders) };
+    const collectionPlan = prepareRecordPlan(data.collections, folders, item => `${item.libraryType}:${item.name.trim().toLocaleLowerCase()}`, 'collection');
     for (const type of ['artworks', 'recipes', 'words', 'characters']) {
       for (const item of data[type]) {
         const folder = data.collections.find(folder => folder.libraryType === type && folder.id === String(item.folderId || ''));
@@ -174,10 +214,16 @@ const BackupRestore = (() => {
     for (const artwork of data.artworks) if(Array.isArray(artwork.vibes)) artwork.vibes = artwork.vibes.map(item => ({...item,id:vibeRecords.idMap.get(String(item.id))||item.id}));
     for (const recipe of data.recipes) if(Array.isArray(recipe.defaultParams?.vibes)) recipe.defaultParams = { ...recipe.defaultParams, vibes: recipe.defaultParams.vibes.map(item => ({ ...item, id: vibeRecords.idMap.get(String(item.id)) || item.id })) };
     const existingRecipes = await StudioStorage.dbAll('recipes');
+    before.recipes = snapshot(existingRecipes);
+    before.vibes = vibeRecords.before;
     const existingArtworks = data.artworks.length ? await StudioStorage.backupArtworkMetadata() : [];
     const existingWords = StudioStorage.readLocalLibrary(WORDS_KEY, 'word');
     const existingCharacters = StudioStorage.readLocalLibrary(CHARACTERS_KEY, 'character');
     const characterPlan = prepareRecordPlan(data.characters, existingCharacters, characterContentKey, 'character');
+    for (const recipe of data.recipes) {
+      if (Array.isArray(recipe.characterRows)) recipe.characterRows = recipe.characterRows.map(row =>
+        ({ ...row, id: characterPlan.idMap.get(String(row?.id)) || '' }));
+    }
     const recipePlan = prepareRecordPlan(data.recipes, existingRecipes, recipeBackupKey, 'recipe');
     const sourceRecipeNames = new Map(data.recipes.map(recipe => [String(recipe.id), recipe.name]));
     const wordPlan = prepareRecordPlan(data.words, existingWords, wordContentKey, 'word');
@@ -194,23 +240,31 @@ const BackupRestore = (() => {
     let artworkRecipeLinkCount = 0;
     let skipped = 0;
     const byHash = new Map();
+    const knownHashes = new Map();
     for (const item of existingArtworks) {
+      check();
       const cached = crypto.subtle ? /^[a-f0-9]{64}$/.test(item.contentHash || '') : /^fnv-/.test(item.contentHash || '');
       const hash = cached ? item.contentHash : await Backup.blobFingerprint((await StudioStorage.dbGet('artworks', item.id)).blob);
       const { _backupBlobSize, ...record } = item;
+      if (item.transferId) knownHashes.set(item.transferId, hash);
       if (!byHash.has(hash)) byHash.set(hash, []);
       byHash.get(hash).push(record);
     }
     for (const source of data.artworks) {
-      const blob = await Generation.b64Blob(source.blob);
+      check();
+      const blob = source.blob instanceof Blob ? source.blob : await Generation.b64Blob(source.blob);
       const hash = await Backup.blobFingerprint(blob);
+      if (source.contentHash && hash.startsWith('fnv-') === String(source.contentHash).startsWith('fnv-') && source.contentHash !== hash)
+        throw new Error('图片校验失败，请重新选择完整备份');
+      if (source.transferId && knownHashes.has(source.transferId) && knownHashes.get(source.transferId) !== hash)
+        throw new Error('相同迁移编号对应不同图片，已保留本机资料，请核对备份');
       const candidates = byHash.get(hash) || [];
       const oldKey = String(source.id ?? '');
       const sourceRecipeId = source.recipeId || '';
       const mappedRecipeId = recipePlan.idMap.get(String(sourceRecipeId));
       const recipeId = mappedRecipeId || sourceRecipeId;
       const sameArtwork = source.transferId && candidates.find(item => item.transferId === source.transferId);
-      const matched = sameArtwork || candidates.find(item => !recipeId || item.recipeId === recipeId);
+      const matched = sameArtwork || candidates.find(item => Boolean(source.deletedAt) === Boolean(item.deletedAt) && !(source.transferId && item.transferId) && (!recipeId || item.recipeId === recipeId));
       const mappedCharacterIds = Backup.artworkCharacterIds(source).map(id => characterPlan.idMap.get(String(id)) || id);
       if (matched) {
         if (oldKey) {
@@ -249,7 +303,7 @@ const BackupRestore = (() => {
       recipe.coverArtworkId = null;
       if (!recipePlan.merges.includes(recipe)) recipePlan.merges.push(recipe);
     }
-    const plans = { data, collectionPlan, vibeRecords, characterPlan, recipePlan, wordPlan, artworkPlan: { additions, merges, skipped, idMap: artworkIdMap, originals: new Map(existingArtworks.map(item => [item.id, item])), restoredRecipeLinks } };
+    const plans = { before, data, collectionPlan, vibeRecords, characterPlan, recipePlan, wordPlan, artworkPlan: { additions, merges, skipped, idMap: artworkIdMap, originals: new Map(existingArtworks.map(item => [item.id, item])), restoredRecipeLinks } };
     plans.stats = {
       added: additions.length + recipePlan.additions.length + wordPlan.additions.length + characterPlan.additions.length,
       merged: merges.length + recipePlan.merges.length + wordPlan.merges.length + characterPlan.merges.length,
@@ -272,57 +326,57 @@ const BackupRestore = (() => {
     return plans;
   }
 
-  function writeLocalChanges(plan, originals, localWrites) {
-    const existingCharacters = Characters.characters();
-    const existingWords = Words.words();
+  function prepareLocalChanges(plan, originals, localWrites) {
+    const existingCharacters = StudioStorage.readLocalLibrary(CHARACTERS_KEY, "character");
+    const existingWords = StudioStorage.readLocalLibrary(WORDS_KEY, "word");
     const replaceMerged = (existing, merges) => {
       const map = new Map(merges.map(item => [String(item.id), item]));
       return existing.map(item => map.get(String(item.id)) || item);
     };
-    for (const [key, type, existing, changes] of [
-      [CHARACTERS_KEY, 'character', existingCharacters, plan.characterPlan],
-      [WORDS_KEY, 'word', existingWords, plan.wordPlan]
+    for (const [key, existing, changes] of [
+      [CHARACTERS_KEY, existingCharacters, plan.characterPlan],
+      [WORDS_KEY, existingWords, plan.wordPlan]
     ]) {
       if (!changes.additions.length && !changes.merges.length) continue;
       if (localStorage.getItem(key) !== originals.get(key)) throw new Error('恢复期间资料库已修改，请重新预览备份');
       const next = [...changes.additions, ...replaceMerged(existing, changes.merges)];
-      StudioStorage.writeLocalLibrary(key, type, next);
-      localWrites.push({ key, before: originals.get(key), written: JSON.stringify(next), changes });
-    }
-    if (Characters.characters().length < existingCharacters.length + plan.characterPlan.additions.length) throw new Error('人物库写入没有完成，请检查浏览器存储空间');
-    if (Words.words().length < existingWords.length + plan.wordPlan.additions.length) throw new Error('散词库写入没有完成，请检查浏览器存储空间');
-  }
 
-  function rollbackLocalChanges(localWrites) {
-    for (const { key, before, written, changes } of localWrites) {
-      const current = localStorage.getItem(key);
-      if (current === written) {
-        if (before === null) localStorage.removeItem(key);
-        else localStorage.setItem(key, before);
-      } else if (current) {
-        // Another tab edited the library. Undo only records still exactly as we wrote them.
-        const previous = new Map(JSON.parse(before || '[]').map(item => [item.id, item]));
-        const changed = new Map([...changes.additions, ...changes.merges].map(item => [item.id, JSON.stringify(item)]));
-        const reverted = JSON.parse(current).flatMap(item => {
-          if (changed.get(item.id) !== JSON.stringify(item)) return [item];
-          return previous.has(item.id) ? [previous.get(item.id)] : [];
-        });
-        localStorage.setItem(key, JSON.stringify(reverted));
-      }
+      localWrites.push({ key, before: originals.get(key), written: JSON.stringify(next) });
     }
   }
 
   // Resolve image IDs in the same transaction before writing recipe covers.
   async function commitArchive(plan) {
     await StudioStorage.withArtworkStorage(async () => {
-      const artworkAdditions = await Promise.all(plan.artworkPlan.additions.map(StudioStorage.artworkForStorage));
-      const artworkMerges = await Promise.all(plan.artworkPlan.merges.map(StudioStorage.artworkForStorage));
+      async function convert(list) {
+        const result = [];
+        for (const item of list) result.push(await StudioStorage.artworkForStorage(item));
+        return result;
+      }
+      const artworkAdditions = await convert(plan.artworkPlan.additions);
+      const artworkMerges = await convert(plan.artworkPlan.merges);
       await new Promise((resolve, reject) => {
         const transaction = StudioStorage.transaction(['artworks', 'recipes', 'vibes', 'collections'], 'readwrite');
         let failure;
         transaction.oncomplete = resolve;
         transaction.onabort = () => reject(failure || transaction.error || new Error('备份恢复写入失败，图片与配方已撤销'));
         transaction.onerror = () => {};
+        // Schedule reads before all writes. An abort rolls back the entire transaction,
+        // including deletion of the recovery log.
+        for (const [type, records] of [
+          ['collections', [...plan.collectionPlan.additions, ...plan.collectionPlan.merges]],
+          ['recipes', [...plan.recipePlan.additions, ...plan.recipePlan.merges]],
+          ['vibes', plan.vibeRecords]
+        ]) for (const record of records) {
+          const get = transaction.objectStore(type).get(record.id);
+          get.onsuccess = () => {
+            if (JSON.stringify(get.result) !== plan.before[type].get(record.id)) {
+              failure = new Error('恢复期间资料已被其他窗口修改，请重新预览');
+              transaction.abort();
+            }
+          };
+        }
+        transaction.objectStore('collections').delete(StudioStorage.restoreKey);
         const artworks = transaction.objectStore('artworks');
         const recipes = transaction.objectStore('recipes');
         const writeRecipes = () => {
@@ -376,22 +430,34 @@ const BackupRestore = (() => {
     restoreInProgress = true;
     const localWrites = [];
     try {
-      const originals = new Map([CHARACTERS_KEY, WORDS_KEY].map(key => [key, localStorage.getItem(key)]));
-      const plan = await analyzeBackupImport(data, restoreRecipeLinks);
-      writeLocalChanges(plan, originals, localWrites);
-      await commitArchive(plan);
-      // A later view refresh failure must not roll back a committed archive.
-      localWrites.length = 0;
-      await Folders.refreshCollections();
-      Characters.renderCharacters();
-      Words.renderWords();
-      Workbench.updateActiveCharacterLabel();
-      await Library.refreshData();
-      await Vibes.refreshVibes();
+      const plan = await StudioStorage.exclusive(async () => {
+        await StudioStorage.recoverRestore();
+        const originals = new Map([CHARACTERS_KEY, WORDS_KEY].map(key => [key, localStorage.getItem(key)]));
+        const plan = await analyzeBackupImport(data, restoreRecipeLinks);
+        prepareLocalChanges(plan, originals, localWrites);
+        await StudioStorage.beginRestore(localWrites);
+        try {
+          for (const { key, before, written } of localWrites) {
+            if (localStorage.getItem(key) !== before) throw new Error('资料已变化，请重新预览');
+            localStorage.setItem(key, written);
+            if (localStorage.getItem(key) !== written) throw new Error('本地写入未完成');
+          }
+          if (localWrites.some(({ key, written }) => localStorage.getItem(key) !== written))
+            throw new Error('恢复期间资料库已修改，请重新预览');
+          await commitArchive(plan);
+          return plan;
+        } catch (error) {
+          await StudioStorage.recoverRestore();
+          throw error;
+        }
+      });
+      try {
+        await Library.refreshData();
+        await Vibes.refreshVibes();
+        SceneRoles.render();
+        Workbench.updateActiveCharacterLabel();
+      } catch { return { ...plan.stats, refreshFailed: true }; }
       return { ...plan.stats, skippedCount: plan.stats.skipped, mergedCount: plan.stats.merged };
-    } catch (error) {
-      rollbackLocalChanges(localWrites);
-      throw error;
     } finally { restoreInProgress = false; }
   }
 

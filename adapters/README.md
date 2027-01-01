@@ -27,4 +27,6 @@ allowedUrls 是无账号、查询、片段和通配符的完整 HTTP(S) 接口�
 
 ## v2.30 Variety+
 
+可选参数 Rescale 对应 `cfgRescale`（数值 0–1），Decrisper 对应 `decrisper`（布尔值，仅 V3）。仅在服务商支持时添加对应映射。参数关闭或模型不支持时不发送，开启但缺少映射时会在本地阻止提交。
+
 如果站点文档支持 Variety+，可以把 `varietyPlus`（布尔值）或 `skipCfgAboveSigma`（按模型和尺寸计算的数值）映射到站点要求的字段。关闭时，数值映射不发送。使用现有适配且未添加映射时，开启 Variety+ 会提示调整适配或关闭开关。

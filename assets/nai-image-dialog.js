@@ -129,7 +129,7 @@ const ImageDialog = (() => {
   const returnedImageMetadataCache = new WeakMap();
   let returnedImageDetailsToken = null;
   function reportedImageValues(metadata) {
-    const raw = flattenImageMetadata(metadata.text || {}), result = {};
+    const raw = flattenImageMetadata(metadata.text || {}), result = readGuidanceOptions(raw);
     const negative = [raw.v4_negative_prompt?.caption?.base_caption, raw.uc, raw.negative_prompt, raw.negativePrompt, raw.Negative, metadata.text?.Negative].find(value => typeof value === 'string');
     if (negative !== undefined) result.negativePrompt = negative;
     for (const key of ['steps', 'scale', 'seed']) {
@@ -142,6 +142,12 @@ const ImageDialog = (() => {
     const variety = readVarietyPlus(raw);
     if (variety !== undefined) result.varietyPlus = variety;
     return result;
+  }
+  function guidanceChips(values) {
+    return [
+      values.cfgRescale !== undefined ? 'Rescale ' + values.cfgRescale : '',
+      typeof values.decrisper === 'boolean' ? 'Decrisper ' + (values.decrisper ? '开启' : '关闭') : ''
+    ];
   }
   function returnedImageValues(blob) {
     if (!returnedImageMetadataCache.has(blob)) returnedImageMetadataCache.set(blob, (async () => {
@@ -178,6 +184,7 @@ const ImageDialog = (() => {
       const note = !hasNegative ? '原图没有可读取的负面词记录，无法核实。' : same ? '原图记录与档案保存的负面词一致。' : '原图记录与档案保存的负面词不同；原填写内容已保留。';
       const params = [
         'steps' in values ? '原图记录 ' + values.steps + ' Steps' : '', 'scale' in values ? 'Guidance ' + values.scale : '',
+        ...guidanceChips(values),
         values.sampler ? samplerName(values.sampler) : '', values.noiseSchedule ? `噪声调度 ${noiseScheduleName(values.noiseSchedule)}` : '',
         'seed' in values ? 'Seed ' + values.seed : '',
         'varietyPlus' in values ? 'Variety+ ' + (values.varietyPlus ? '开启' : '关闭') : ''
@@ -255,6 +262,7 @@ const ImageDialog = (() => {
       stepLabel, recorded.sampler ? samplerName(recorded.sampler) : '',
       noiseSchedule ? `噪声调度 ${noiseScheduleName(noiseSchedule)}` : '',
       recorded.scale !== undefined && recorded.scale !== '' ? `Guidance ${recorded.scale}` : '',
+      ...guidanceChips(recorded),
       typeof item.varietyPlus === 'boolean' ? `Variety+ ${item.varietyPlus ? '开启' : '关闭'}` : ''
     ].filter(Boolean).map(value => `<span class="chip"${value === stepLabel ? ' data-steps' : ''}>${escapeHTML(value)}</span>`).join('');
     const promptRows = [
@@ -304,7 +312,7 @@ const ImageDialog = (() => {
       onResult(artworks.get(item.id), artwork => {
         if (!item.recipeId || artwork?.recipeId !== item.recipeId) throw new Error('图片已移走或删除');
         onResult(recipes.get(item.recipeId), recipe => {
-          if (!recipe) throw new Error('配方已删除');
+          if (!recipe || recipe.deletedAt || artwork.deletedAt) throw new Error('配方已删除');
           recipes.put({ ...recipe, coverArtworkId: item.id, updatedAt: Date.now() });
         });
       });
@@ -382,11 +390,11 @@ const ImageDialog = (() => {
   };
 
   async function deleteArtwork(item) {
-    if (!confirm('删除这张图片及其生成记录？此操作不可恢复。')) return;
+    if (!confirm('将这张图片及其生成记录移入回收站？')) return;
     await StudioStorage.changeGalleryArtworks([item.id], null, { remove: true });
     if (currentImage === item) closeDialog('imageDialog');
     await Library.refreshData();
-    toast('图片记录已删除');
+    toast('图片已移入回收站');
   }
 
   function safeFilenamePart(value = 'image') {

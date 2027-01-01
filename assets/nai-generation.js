@@ -45,6 +45,8 @@ const Generation = (() => {
       ...(characterCaptions ? { characterCaptions, baseCaption: Workbench.fullPrompt(true) } : {}),
       recipeId: recipe?.id || '', category: recipe?.name || '未分类', tags,
       steps: isMedium ? 14 : Number($('steps').value) || 28, scale: $('scale').value.trim() === '' ? 7 : Number($('scale').value),
+      ...(!isMedium ? { cfgRescale: Number($('cfgRescale').value) } : {}),
+      ...($('model').value === 'nai-diffusion-3' ? { decrisper: $('decrisper').checked } : {}),
       seed: $('seed').value.trim(), sampler: isMedium ? 'k_euler_ancestral' : $('sampler').value,
       noiseSchedule: $('noiseSchedule').value, transparentBg: !$('transparentBg').disabled && $('transparentBg').checked,
       varietyPlus: varietySupported($('model').value) && $('varietyPlus').checked,
@@ -55,6 +57,14 @@ const Generation = (() => {
 
   function randomSeed() {
     return Math.floor(Math.random() * 4294967295);
+  }
+
+  function extraSamplingParams(meta) {
+    const fields = {};
+    if (meta.cfgRescale > 0 && meta.model !== 'nai-diffusion-5-full-medium') fields.cfg_rescale = meta.cfgRescale;
+    if (meta.decrisper && meta.model === 'nai-diffusion-3') fields.dynamic_thresholding = true;
+    if (meta.varietyPlus) fields.skip_cfg_above_sigma = varietySigma(meta);
+    return fields;
   }
 
   function naiRequest(meta) {
@@ -72,7 +82,7 @@ const Generation = (() => {
         params_version: isV5 ? 4 : 3, width, height, scale: meta.scale, sampler: meta.sampler,
         steps: meta.steps, n_samples: 1, seed, negative_prompt: meta.negativePrompt,
         noise_schedule: meta.noiseSchedule, qualityToggle: true, ucPreset: 0, legacy: false,
-        ...(meta.varietyPlus ? { skip_cfg_above_sigma: varietySigma(meta) } : {}),
+        ...extraSamplingParams(meta),
         use_coords: characters?.useCoords === true,
         v4_prompt: { caption: caption(input, characters?.positive), use_coords: characters?.useCoords === true, use_order: characters?.useOrder !== false },
         v4_negative_prompt: { caption: caption(meta.negativePrompt, negativeCharacters), use_coords: false, use_order: false },
@@ -108,7 +118,7 @@ const Generation = (() => {
     if (isYesNaiImagesEndpoint(endpoint)) {
       // YesNAI /docs: NAI settings belong inside nai, not the OpenAI top level.
       const parameters = {
-        ...(meta.varietyPlus ? { skip_cfg_above_sigma: varietySigma(meta) } : {}),
+        ...extraSamplingParams(meta),
         ...(meta.transparentBg ? { transparent_background: true } : {}),
         ...Vibes.vibeRequestFields(meta)
       };
@@ -128,7 +138,7 @@ const Generation = (() => {
       model: meta.model, prompt: meta.fullPrompt, negative_prompt: meta.negativePrompt,
       size: meta.size, n: 1, steps: meta.steps, scale: meta.scale,
       sampler: meta.sampler, seed: isAuroraImagesEndpoint(endpoint) ? String(meta.seed) : Number(meta.seed), noise_schedule: meta.noiseSchedule,
-      ...(meta.varietyPlus ? { skip_cfg_above_sigma: varietySigma(meta) } : {}),
+      ...extraSamplingParams(meta),
       ...(meta.transparentBg ? { transparent_background: true } : {}),
       ...Vibes.vibeRequestFields(meta)
     };
@@ -372,11 +382,16 @@ const Generation = (() => {
       setStatus('参数无效', 'err', '请选择可用的模型和画布尺寸。');
       return;
     }
-    for (const id of ['steps', 'scale']) {
+    const parameterErrors = {
+      steps: '步数须为1–50的整数。',
+      scale: 'Guidance须为0–20的数字。',
+      cfgRescale: 'Rescale 须为 0–1 的数字。'
+    };
+    for (const [id, message] of Object.entries(parameterErrors)) {
       if (!$(id).checkValidity()) {
         if (!$('view-create').classList.contains('active')) switchView('create');
         $(id).closest('details').open = true;
-        setStatus('参数无效', 'err', id === 'steps' ? '步数须为1–50的整数。' : 'Guidance须为0–20的数字。');
+        setStatus('参数无效', 'err', message);
         $(id).reportValidity();
         return;
       }

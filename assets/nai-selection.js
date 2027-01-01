@@ -50,7 +50,7 @@ const SelectionTools = (() => {
   async function batchDeleteArtworks() {
     const items = selectedArtworks();
     if (!items.length) { toast('请先选择图片'); return; }
-    if (!confirm(`永久删除选中的 ${items.length} 张图片？此操作无法撤销。`)) return;
+    if (!confirm(`移入回收站：选中的 ${items.length} 张图片？`)) return;
     const deleted = await StudioStorage.changeGalleryArtworks(items.map(item => item.id), null, { remove: true });
     resetArtworkSelection();
     await Library.refreshData();
@@ -140,7 +140,7 @@ const SelectionTools = (() => {
       ? `<button type="button" class="secondary" data-character-batch-use ${disabled}>放入创作台</button>
          <button type="button" class="secondary" data-character-batch-favorite ${disabled}>收藏或取消收藏</button>
          <button type="button" class="danger-btn" data-character-batch-delete ${disabled}>删除所选人物</button>`
-      : `<button class="secondary" type="button" data-author-batch-edit ${disabled}>批量作者备注</button>${type === 'words' ? `<button class="danger-btn" type="button" data-word-batch-delete ${disabled}>删除所选词条</button>` : `<button class="danger-btn" type="button" data-recipe-batch-delete ${disabled}>删除所选配方</button>`}`;
+      : `<button class="secondary" type="button" data-author-batch-edit ${disabled}>批量作者备注</button>${type === 'words' ? `<button class="secondary" type="button" data-words-action="category" ${disabled}>移动分类</button><button class="secondary" type="button" data-words-action="add" ${disabled}>加标签</button><button class="secondary" type="button" data-words-action="remove" ${disabled}>移除标签</button><button class="secondary" type="button" data-words-action="copy" ${disabled}>复制正文</button><button class="danger-btn" type="button" data-word-batch-delete ${disabled}>删除所选词条</button>` : `<button class="danger-btn" type="button" data-recipe-batch-delete ${disabled}>删除所选配方</button>`}`;
     host.innerHTML = `<div class="batch-bar"><span role="status">${countLabel}</span><button class="secondary" type="button" data-author-select-all ${ids.length ? '' : 'disabled'}>${all ? '取消全选当前' : '全选当前'}</button>${actions}<button class="secondary" type="button" data-author-selection-cancel>退出多选</button></div>`;
     host.querySelector('[data-author-select-all]').onclick = () => {
       for (const id of ids) if (all) state.ids.delete(id); else state.ids.add(id);
@@ -148,8 +148,10 @@ const SelectionTools = (() => {
     };
     if (type === 'characters') bindCharacterBatch(host, state.ids);
     else host.querySelector('[data-author-batch-edit]').onclick = () => openBatchAuthor(type);
-    host.querySelector('[data-word-batch-delete]')?.addEventListener('click', () => {
-      try { batchDeleteWords(); } catch (error) { toast(`删除失败：${error.message}`); }
+    for (const button of host.querySelectorAll('[data-words-action]'))
+      button.onclick = () => Words.batchWords(state.ids, button.dataset.wordsAction, button);
+    host.querySelector('[data-word-batch-delete]')?.addEventListener('click', async () => {
+      try { await batchDeleteWords(); } catch (error) { toast(`删除失败：${error.message}`); }
     });
     host.querySelector('[data-recipe-batch-delete]')?.addEventListener('click', async event => {
       const button = event.currentTarget;
@@ -176,13 +178,16 @@ const SelectionTools = (() => {
         toast(`已${favorite ? '收藏' : '取消收藏'} ${selected.length} 个人物`);
       } catch (error) { toast(`保存失败：${error.message}`); }
     };
-    host.querySelector('[data-character-batch-delete]').onclick = () => {
+    host.querySelector('[data-character-batch-delete]').onclick = async () => {
       const list = Characters.characters(), remaining = list.filter(item => !ids.has(item.id));
       const count = list.length - remaining.length;
-      if (!count || !confirm(`永久删除选中的 ${count} 个人物档案？已生成的图片会保留。此操作无法撤销。`)) return;
+      if (!count || !confirm(`移入回收站：选中的 ${count} 个人物档案？已生成的图片会保留。`)) return;
       try {
-        Characters.saveCharacters(remaining);
-        Workbench.setSelectedCharacterIds(Workbench.selectedCharacterIds());
+        await StudioStorage.changeTrash('characters', [...ids], 'move');
+        Characters.renderCharacters();
+        SceneRoles.render();
+        Gallery.renderImageLibrary();
+        Workbench.updateActiveCharacterLabel();
         Workbench.saveSettings();
         setAuthorSelectionMode('characters', false);
         toast(`已删除 ${count} 个人物档案`);
@@ -190,12 +195,12 @@ const SelectionTools = (() => {
     };
   }
 
-  function batchDeleteWords() {
+  async function batchDeleteWords() {
     const list = Words.words(), ids = authorSelections.words.ids;
     const count = list.filter(item => ids.has(String(item.id))).length;
     if (!count) { toast('请先选择词条'); return; }
-    if (!confirm(`永久删除选中的 ${count} 个词条？此操作无法撤销。`)) return;
-    try { Words.saveWords(list.filter(item => !ids.has(String(item.id)))); }
+    if (!confirm(`移入回收站：选中的 ${count} 个词条？`)) return;
+    try { await StudioStorage.changeTrash('words', [...ids], 'move'); Words.renderWords(); }
     catch (error) { return toast(`删除失败：${error.message}`); }
     setAuthorSelectionMode('words', false);
     toast(`已删除 ${count} 个词条`);
@@ -235,7 +240,7 @@ const SelectionTools = (() => {
           for (const id of selected) {
             const request = store.get(id);
             request.onsuccess = () => {
-              if (!request.result) return;
+              if (!request.result || request.result.deletedAt) return;
               try { store.put({ ...request.result, author, updatedAt }); count++; }
               catch (error) { tx.abort(); reject(error); }
             };

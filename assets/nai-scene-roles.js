@@ -133,7 +133,7 @@ const SceneRoles = (() => {
 
   function fromPerson(person) {
     const text = Characters.characterPrompt(person);
-    return { id: person.id, name: person.name, text, sex: gender(person.gender) || gender(text), role: '', roles: person.roles || [] };
+    return { id: person.id, name: person.name, text, formId: '', outfitId: '', sex: gender(person.gender) || gender(text), role: '', roles: person.roles || [] };
   }
 
   // Keep temporary prompt edits, manual assignments and the current seed.
@@ -156,7 +156,7 @@ const SceneRoles = (() => {
     // when removing idle drafts would change a numbered slot on reuse.
     const bindings = archive ? [...archive.assigned] : [...pins];
     return {
-      characterRows: saved.map(({ id, text, name, role, roles, sex }) => ({ id, text, name, role, roles: roles || [], sex })),
+      characterRows: saved.map(({ id, text, name, role, roles, sex, formId, outfitId }) => ({ id, text, name, role, roles: roles || [], sex, formId, outfitId })),
       roleBindings: bindings.map(([name, row]) => [name, saved.indexOf(row), !pins.has(name)])
     };
   }
@@ -192,7 +192,8 @@ const SceneRoles = (() => {
         id: valid.has(row.id) ? row.id : '', name: String(row.name || ''), text: row.text,
         roles: Array.isArray(row.roles) ? row.roles.filter(name => typeof name === 'string') :
           (valid.has(row.id) && people.find(person => person.id === row.id)?.roles) || [],
-        role: String(row.role || ''), sex: gender(row.sex)
+        role: String(row.role || ''), sex: gender(row.sex),
+        formId: String(row.formId || ''), outfitId: String(row.outfitId || '')
       }));
       const bindings = Array.isArray(source.roleBindings) ? source.roleBindings.filter(entry =>
         Array.isArray(entry) && typeof entry[0] === 'string' && Number.isInteger(entry[1])) : [];
@@ -452,10 +453,54 @@ const SceneRoles = (() => {
     focusRow(row);
   };
 
+  function lookControls(card, person, row) {
+    const forms = person?.forms || [], outfits = person?.outfits || [];
+    if (!forms.length && !outfits.length && !row.formId && !row.outfitId) return;
+    const controls = document.createElement('div');
+    controls.className = 'archive-actions';
+    let missing = false;
+    function select(label, key, entries, initial) {
+      const field = document.createElement('select');
+      field.setAttribute('aria-label', label);
+      field.add(new Option(initial, ''));
+      for (const entry of entries) field.add(new Option(entry.name, entry.id));
+      if (row[key] && !entries.some(entry => entry.id === row[key])) {
+        field.add(new Option('原' + label + '已失效', row[key]));
+        missing = true;
+      }
+      field.value = row[key] || '';
+      field.disabled = !person;
+      field.onchange = () => {
+        const formId = key === 'formId' ? field.value : row.formId;
+        const outfitId = key === 'outfitId' ? field.value : row.outfitId;
+        const form = forms.find(option => option.id === formId);
+        const outfit = outfits.find(option => option.id === outfitId && (!option.formId || option.formId === formId));
+        if (formId && !form) { field.value = row[key] || ''; return toast('原形态已失效，请先选择形态'); }
+        const assemble = (shape, clothes) => [shape?.text || Characters.characterPrompt(person), clothes?.text].filter(Boolean).join(', ');
+        const old = assemble(forms.find(item => item.id === row.formId), outfits.find(item => item.id === row.outfitId));
+        if (old !== row.text && !confirm('此行有临时修改或旧快照，使用新方案替换此行提示词？')) {
+          field.value = row[key] || '';
+          return;
+        }
+        row.formId = form?.id || '';
+        row.outfitId = outfit?.id || '';
+        row.text = assemble(form, outfit);
+        commit();
+        if (outfitId && !outfit) toast('原服装不适用于该形态，本行已取消服装');
+      };
+      controls.append(field);
+    }
+    select('形态','formId',forms,'默认形态');
+    select('服装','outfitId',outfits.filter(item => !item.formId || item.formId === row.formId),'不追加服装');
+    if (missing) controls.append('原方案不可用，保留当时的提示词');
+    card.append(controls);
+  }
+
   function render() {
     if (!rows.length && slots(scene.value).length) rows.push({ text: combined.value });
     host.replaceChildren();
     combined.hidden = rows.length > 0;
+    const people = new Map(Characters.characters().map(person => [person.id, person]));
     rows.forEach((row, i) => {
       const title = row.name || '人物 ' + (i + 1);
       const card = document.createElement('div');
@@ -491,7 +536,9 @@ const SceneRoles = (() => {
         commit();
       };
       bar.append(toggle, role, replace, remove);
-      card.append(bar, input);
+      card.append(bar);
+      lookControls(card, people.get(row.id), row);
+      card.append(input);
       host.append(card);
     });
     renderScene();
@@ -742,5 +789,7 @@ const SceneRoles = (() => {
   };
   $('copyPreview').onclick = () => copyText($('previewText').textContent, $('copyPreview'));
 
-  return Object.freeze({ resolve, expand, snapshot, restore, pick, forgetExcept, changeScene, updateEditor, knownRoles, refreshPerson });
+  return Object.freeze({ render, resolve, expand, snapshot, restore, pick, forgetExcept, changeScene, updateEditor, knownRoles, refreshPerson,
+    hasMarker: text => Boolean(text && text.match(marker))
+  });
 })();

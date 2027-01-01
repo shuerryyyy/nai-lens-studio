@@ -49,10 +49,7 @@ function splitTags(value) {
 }
 
 function setAutoSceneTag(name = '') {
-  const previous = localStorage.getItem(AUTO_SCENE_TAG_KEY) || '';
-  const tags = splitTags($('tags').value).filter(tag => tag !== previous);
-  if (name && !tags.includes(name)) tags.push(name);
-  $('tags').value = tags.join(', ');
+  $('tags').value = name;
   if (name) StudioStorage.savePreference(AUTO_SCENE_TAG_KEY, name);
   else localStorage.removeItem(AUTO_SCENE_TAG_KEY);
 }

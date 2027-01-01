@@ -36,3 +36,13 @@ self.addEventListener('fetch', event => {
   event.respondWith(caches.open(cacheName).then(cache => cache.match(key))
     .then(response => response || fetch(request)));
 });
+
+// Only report the number of other windows. Activation still belongs to the
+// browser so a new client opening during this check cannot force a hot swap.
+self.addEventListener('message', event => {
+  if (event.data !== 'archive-window-count' || !event.ports[0]) return;
+  event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(clients => {
+    event.ports[0].postMessage(clients.filter(client =>
+      client.id !== event.source?.id && client.url.startsWith(scope)).length);
+  }));
+});

@@ -101,6 +101,14 @@ const Settings = (() => {
     }
     return true;
   }
+  $('diagnoseData').onclick = async () => {
+    try {
+      const issues = await StudioStorage.diagnose();
+      const counts = new Map();
+      for (const issue of issues) counts.set(issue, (counts.get(issue) || 0) + 1);
+      alert(issues.length ? [...counts].map(([label, n]) => label + ' × ' + n).join('\n') + '\n仅检查，未修改资料。' : '检查完成，未发现编号或关联异常。');
+    } catch { toast('检查未完成，请确认数据库可用。'); }
+  };
   $('clearAllDataBtn').onclick = () => {
     if (!canClearData()) return;
     $('clearDataConfirm').value = '';

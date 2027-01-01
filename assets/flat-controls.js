@@ -7,7 +7,7 @@
   const fixed = {
     newCharacterBtn:['plus','新增人物'], newWordBtn:['plus','新增词条'], closeWordEditor:['x','关闭编辑面板'],
     recipeMultiSelectBtn:['square-check-big','多选配方'], wordMultiSelectBtn:['square-check-big','多选词条'],
-    exportBtn:['download','下载备份'], importBtn:['upload','恢复备份'],
+    openTrash:['recycle-bin','回收站'], exportBtn:['download','下载备份'], importBtn:['upload','恢复备份'],
     newRecipeBtn:['plus','新建配方'],
     galleryNewRecipeBtn:['plus','新建配方'], galleryImportBtn:['image','解析外部图片'],
     characterMultiSelectBtn:['square-check-big','多选人物'], importIntoRecipe:['image','导入图片'],

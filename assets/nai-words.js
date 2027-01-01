@@ -83,6 +83,30 @@ const Words = (() => {
     sort.addEventListener('change', render);
   }
 
+  function batchWords(ids, action, button) {
+    const list = words(), picked = list.filter(item => ids.has(item.id));
+    if (!picked.length) return;
+    if (action === 'copy') return copyText(picked.map(item => item.content).join('\n'), button);
+    const label = { category: '移动到分类', add: '加标签', remove: '移除标签' }[action];
+    const value = prompt(label + (action === 'category' ? '' : '（多个用逗号分隔）'))?.trim();
+    if (!value) return;
+    const tags = splitTags(value);
+    if (action !== 'category' && !tags.length) return;
+    if (!confirm('将对 ' + picked.length + ' 个词条' + label + '“' + value + '”，是否继续？')) return;
+    for (const word of picked) {
+      if (action === 'category') word.category = value;
+      else if (action === 'add') word.tags = [...new Set([...word.tags, ...tags])];
+      else word.tags = word.tags.filter(tag => !tags.includes(tag));
+      word.updatedAt = Date.now();
+    }
+    try { saveWords(list); toast('已修改 ' + picked.length + ' 个词条'); }
+    catch (error) { toast(error.message); }
+  }
+  window.addEventListener('storage', event => {
+    if (event.key === WORDS_KEY) renderWords();
+    if (event.key === CHARACTERS_KEY) { Characters.renderCharacters(); SceneRoles.render(); }
+  });
+
   function renderWords() {
     updateSortIcon($('wordSort'));
     const gallery = WordGallery.wordLibraryFormat() === 'gallery';
@@ -157,9 +181,9 @@ const Words = (() => {
       toast(word.favorite ? '已收藏词条' : '已取消收藏');
     });
     document.querySelectorAll('[data-word-edit]').forEach(button => button.onclick = () => openWordEditor(button.dataset.wordEdit));
-    document.querySelectorAll('[data-word-del]').forEach(button => button.onclick = () => {
-      if (!confirm('删除这个词条？')) return;
-      try { saveWords(words().filter(item => item.id !== button.dataset.wordDel)); }
+    document.querySelectorAll('[data-word-del]').forEach(button => button.onclick = async () => {
+      if (!confirm('将这个词条移入回收站？')) return;
+      try { await StudioStorage.changeTrash('words', [button.dataset.wordDel], 'move'); renderWords(); }
       catch (error) { return toast(`删除失败：${error.message}`); }
       toast('词条已删除');
     });
@@ -246,6 +270,7 @@ const Words = (() => {
     try { list = words(); } catch (error) { toast(error.message); return; }
     const editId = $('wordEditId').value;
     const old = list.find(item => item.id === editId);
+    if (editId && !old) return toast('词条已删除，请重新打开编辑器');
     const word = {
       ...old,
       id: editId || makeId(), name: $('wordName').value.trim(), kind,
@@ -266,7 +291,7 @@ const Words = (() => {
   function expandWord(id) { expandedWordId = id; }
 
   return Object.freeze({
-    expandWord, toggleWord, openWordEditor, bundleData, words, renderWords,
+    batchWords, expandWord, toggleWord, openWordEditor, bundleData, words, renderWords,
     moveLocalRecordToFront, saveWords, bindWordActions, wordRowHTML, kindName, updateWordForm,
     get expandedId() { return expandedWordId; },
   });

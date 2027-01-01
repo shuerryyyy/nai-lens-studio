@@ -152,12 +152,14 @@ const Picker = (() => {
         search: searchableText(character.name, Characters.characterPrompt(character), character.roles, character.tags, character.note, character.sourceUrl)
       }));
     } else {
-      const recipeItems = kind === 'scene' ? [] : Library.recipes.map(recipe => ({
+      const wordsOnly = targetId === 'positivePrompt' || targetId === 'negativePrompt';
+      const recipeItems = kind === 'scene' || wordsOnly ? [] : Library.recipes.map(recipe => ({
         ...pickerRecordInfo(recipe, 'recipes'),
         id: `recipe-${recipe.id}`, name: recipe.name, source: '配方档案', value: recipe[`${kind}Prompt`] || '', favorite: Boolean(recipe.favorite),
         search: searchableText(recipe.name, recipe[`${kind}Prompt`], recipe.tags, recipe.author, recipe.note, recipe.sourceUrl)
       }));
       const wordItems = Words.words().flatMap(word => {
+        if (wordsOnly && word.kind !== kind) return [];
         const value = word.kind === kind ? word.content || '' : word.kind === 'bundle' ? Words.bundleData(word)[`${kind}Prompt`] || '' : '';
         if (!value) return [];
         return [{ ...pickerRecordInfo(word, 'words'), id: `${word.kind}-${word.id}`, name: word.name, source: word.kind === 'bundle' ? '整套配方' : '散词库', value, favorite: Boolean(word.favorite), search: searchableText(word.name, value, word.category, word.tags, word.author, word.note, word.sourceUrl) }];

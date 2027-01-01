@@ -103,6 +103,17 @@ html[data-theme] .recipe-context {background:transparent;border:0;border-bottom:
 .variety-control input {flex-shrink:0;margin:0}
 .variety-control:has(input:checked) {border-color:var(--signal)}
 .variety-control:has(input:disabled) {color:var(--muted);cursor:not-allowed}
+.rescale-field {margin-top:16px}
+.rescale-controls {display:grid;grid-template-columns:minmax(0,1fr) 84px;align-items:center;gap:12px;margin-top:6px}
+#rescaleSlider {margin:0;padding:0;height:44px;border:0;background:transparent;accent-color:var(--signal)}
+#cfgRescale {height:44px;padding-inline:10px;font-variant-numeric:tabular-nums}
+.rescale-field:has(input:disabled),.sampling-switches label:has(#decrisper:disabled) {opacity:.48}
+.sampling-switches {display:flex;flex-wrap:wrap;align-items:center;gap:0 18px;margin-top:8px}
+.sampling-switches .check {margin:0;min-height:44px;align-items:center;gap:6px}
+.sampling-switches input {margin:0}
+@media (max-width:360px) {
+  .sampling-switches {column-gap:8px}
+}
 .primary,.secondary,.danger-btn {border-radius:var(--control-radius);font-weight:500;box-shadow:none}
 .primary {background:var(--signal);color:var(--action-text)}
 .secondary {background:transparent;border:1px solid var(--line);color:var(--ink)}
@@ -982,3 +993,11 @@ html:has(#imageZoom[open]),body:has(#imageZoom[open]) .app {overflow:hidden;over
   #placeholderList>div {font-size:12px}
   .row-tools .flat-tool.icon-btn {min-width:32px;width:32px;flex-basis:32px}
 }
+
+.archive-actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-block:10px; }
+.archive-actions :is(button,select,input) { min-height:44px; min-width:0; max-width:100%; }
+.archive-actions :is(select,input) { flex:1 1 130px; font-size:16px; }
+#trashDialog .dialog-inner { max-height:80dvh; overflow:auto; }
+#trashList { max-height:40dvh; overflow:auto; }
+#trashList label { display:flex; align-items:center; gap:10px; min-height:44px; overflow-wrap:anywhere; }
+#trashList input { width:20px; flex:none; }

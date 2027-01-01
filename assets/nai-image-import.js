@@ -135,6 +135,7 @@ const ImageImport = (() => {
         scale: metadata.scale ?? '', seed: metadata.seed || '', sampler: metadata.sampler || '',
         noiseSchedule: metadata.noiseSchedule || '', recipeId,
         varietyPlus: metadata.varietyPlus,
+        cfgRescale: metadata.cfgRescale, decrisper: metadata.decrisper,
         category: recipe?.name || '未分类', tags: [], blob: importing.file,
         imported: true, importedAt: Date.now(), createdAt: Date.now(), rawMetadata: metadata.raw || {},
         ...(importing.targetWordId ? { exampleWordIds: [importing.targetWordId] } : {})
@@ -146,7 +147,7 @@ const ImageImport = (() => {
             if (!recipe) return;
             if (mode === 'new') { recipes.add({ ...recipe, coverArtworkId: id }); return; }
             onResult(recipes.get(recipeId), existing => {
-              if (!existing) throw new Error('配方已被删除，请重新选择');
+              if (!existing || existing.deletedAt) throw new Error('配方已被删除，请重新选择');
               if (!existing.coverArtworkId) recipes.put({ ...existing, coverArtworkId: id, updatedAt: Date.now() });
             });
           });

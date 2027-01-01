@@ -74,6 +74,11 @@ const Backup = (() => {
     const allCharacters = types.has('characters') ? StudioStorage.readLocalLibrary(CHARACTERS_KEY, 'character') : [];
     const allVibes = types.has('vibes') ? await StudioStorage.dbAll('vibes') : [];
     const collections = (await StudioStorage.dbAll('collections')).filter(item => types.has(item.libraryType));
+    if (scope !== 'all' || !$('includeTrash').checked) {
+      for (const list of [allArtworks, allRecipes, allWords, allCharacters, allVibes, collections]) {
+        for (let i = list.length - 1; i >= 0; i--) if (list[i].deletedAt) list.splice(i, 1);
+      }
+    }
     if (scope === 'custom') {
       return restrictBackup({ artworks: allArtworks, recipes: allRecipes, words: allWords, characters: allCharacters, vibes: allVibes, collections }, exportChoice.ids);
     }
@@ -91,6 +96,7 @@ const Backup = (() => {
     const linkedRecipeIds = new Set(selectedArtworks.map(item => String(item.recipeId || '')).filter(Boolean));
     const selectedRecipes = types.has('recipes') ? allRecipes.filter(item => itemInDateRange(item, bounds) || linkedRecipeIds.has(String(item.id))) : [];
     const linkedCharacterIds = new Set(selectedArtworks.flatMap(artworkCharacterIds));
+    for (const recipe of selectedRecipes) for (const row of recipe.characterRows || []) linkedCharacterIds.add(row.id);
     const linkedWordIds = new Set(selectedArtworks.flatMap(item => [String(item.sceneWordId || ''), ...(Array.isArray(item.wordSources) ? item.wordSources : []).filter(Boolean).map(source => String(source.wordId || '')), ...(Array.isArray(item.exampleWordIds) ? item.exampleWordIds.map(String) : [])]));
     const linkedVibeIds = new Set(selectedArtworks.flatMap(item => (item.vibes || []).map(entry => entry.id)));
     for (const recipe of allRecipes.filter(item => linkedRecipeIds.has(String(item.id)) || selectedRecipes.includes(item))) for (const item of recipe.defaultParams?.vibes || []) linkedVibeIds.add(item.id);
@@ -115,6 +121,7 @@ const Backup = (() => {
     const revision = ++summaryRevision;
     $('backupTypeTitle').closest('section').hidden = scope === 'custom';
     $('pickExport').setAttribute('aria-pressed', String(scope === 'custom'));
+    $('includeTrash').parentElement.hidden = scope !== 'all';
     $('backupRange').hidden = scope !== 'range';
     $('backupStartDate').required = scope === 'range';
     $('backupEndDate').required = scope === 'range';
@@ -137,7 +144,9 @@ const Backup = (() => {
     }
   }
 
+  $('includeTrash').onchange = updateBackupSummary;
   $('exportBtn').onclick = () => {
+    $('includeTrash').checked = true;
     if (document.querySelector('[name=backupScope][value=custom]').checked) document.querySelector('[name=backupScope][value=all]').checked = true;
     exportChoice = null;
     const today = localDateString();
@@ -164,6 +173,21 @@ const Backup = (() => {
     return `fnv-${bytes.length}-${(hash >>> 0).toString(16)}`;
   }
 
+  const restoredVolumes = new Map();
+  function volumeProgress(part, record = false) {
+    if (!part || part.total <= 1) return '';
+    const key = JSON.stringify([part.id, part.total]);
+    const seen = restoredVolumes.get(key) || new Set();
+    if (record) {
+      seen.add(part.index);
+      restoredVolumes.set(key, seen);
+    }
+    const missing = [];
+    for (let i = 1; i <= part.total && missing.length < 6; i++) if (!seen.has(i)) missing.push(i);
+    if (!missing.length) return '。本次已导入全部 ' + part.total + ' 份';
+    return '。本次尚缺第 ' + missing.join('、') + (part.total - seen.size > missing.length ? '…' : '') + ' 份';
+  }
+
   function showRestorePreview(data, plan) {
     pendingBackupImport = data;
     $('pickImport').textContent = importChoice ? '修改自选内容' : '自选导入';
@@ -175,9 +199,15 @@ const Backup = (() => {
     ].map(([label, count]) => `<div class="restore-stat"><b>${count}</b><span>${label}</span></div>`).join('');
     $('restorePreviewDetail').textContent = `新增：${plan.stats.artworkCount} 张图片、${plan.stats.recipeCount} 份配方、${plan.stats.characterCount} 个人物、${plan.stats.wordCount} 个词条。更新/补全：图片 ${plan.stats.artworkMerged}、配方 ${plan.stats.recipeMerged}、人物 ${plan.stats.characterMerged}、散词 ${plan.stats.wordMerged}。跳过重复：图片 ${plan.stats.artworkSkipped}、配方 ${plan.stats.recipeSkipped}、人物 ${plan.stats.characterSkipped}、散词 ${plan.stats.wordSkipped}${plan.stats.conflicts ? `。另有 ${plan.stats.conflicts} 个编号冲突会保留为新记录` : ''}`;
     showDialog('restorePreviewDialog');
+    if (plan.wordPlan.merges.some(word => word.kind === 'scene' && SceneRoles.hasMarker(word.content))) {
+      $('restorePreviewDetail').textContent += '。同一画面词会采用备份中较新的带人物标记的正文';
+    }
     $('restorePreviewDetail').textContent += `。Vibe 素材/组合：${plan.stats.vibeCount || 0} 项。同一人物采用修改时间较新的版本；时间相同或缺失时保留本地内容`;
+    const removed = ['artworks','recipes','words','characters','vibeRecords','collections']
+      .reduce((total, type) => total + plan.data[type].filter(row => row.deletedAt).length, 0);
+    if (removed) $('restorePreviewDetail').textContent += '。含回收站资料 ' + removed + ' 项，已有资料保持本机删除状态。';
     const part = data.backupSet;
-    if (Number.isSafeInteger(part?.index) && Number.isSafeInteger(part?.total) && part.index > 0 && part.index <= part.total && part.total > 1) $('restorePreviewDetail').textContent += `。这是第 ${part.index}/${part.total} 份备份，请继续逐份导入其余文件`;
+    if (Number.isSafeInteger(part?.index) && Number.isSafeInteger(part?.total) && part.index > 0 && part.index <= part.total && part.total > 1) $('restorePreviewDetail').textContent += `。这是第 ${part.index}/${part.total} 份备份${volumeProgress(part)}`;
   }
 
   $('cancelRestorePreview').onclick = () => { pendingBackupImport = null; closeDialog('restorePreviewDialog'); };
@@ -186,7 +216,10 @@ const Backup = (() => {
   });
   $('confirmRestorePreview').onclick = async () => {
     if (!pendingBackupImport) return;
+    const part = importChoice ? null : pendingBackupImport.backupSet;
     const button = $('confirmRestorePreview');
+    $('cancelRestorePreview').disabled = true;
+    $('restorePreviewDialog').onkeydown = event => { if (event.key === 'Escape') event.preventDefault(); };
     $('pickImport').disabled = true;
     button.disabled = true;
     try {
@@ -194,27 +227,108 @@ const Backup = (() => {
       // the preview was open. Never apply a stale overwrite plan.
       const restored = await BackupRestore.restoreBackupData(pendingBackupImport, $('restoreRecipeLinks').checked);
       closeDialog('restorePreviewDialog');
+      if (restored.refreshFailed) return toast('恢复已写入，但列表刷新失败，请重新打开页面核对资料。');
       const restoredLinks = restored.artworkRecipeLinksRestored ? `，已恢复 ${restored.artworkRecipeLinksRestored} 张已有图片的配方归属` : '';
-      toast(`已新增 ${restored.artworkCount} 张图片、${restored.recipeCount} 份配方；更新/补全 ${restored.mergedCount} 项，跳过 ${restored.skippedCount} 项重复${restoredLinks}`);
+      toast(`已新增 ${restored.artworkCount} 张图片、${restored.recipeCount} 份配方；更新/补全 ${restored.mergedCount} 项，跳过 ${restored.skippedCount} 项重复${restoredLinks}${volumeProgress(part,true)}`);
       pendingBackupImport = null;
     } catch (error) {
       toast(`恢复失败：${error.message}`);
-    } finally { button.disabled = $('pickImport').disabled = false; }
+    } finally {
+      $('restorePreviewDialog').onkeydown = null;
+      $('cancelRestorePreview').disabled = button.disabled = $('pickImport').disabled = false;
+    }
   };
 
+  // Replace complete image strings as they arrive. JSON.parse still validates all
+  // delimiters and metadata, including legacy wrappers, before any write.
+  async function readVolume(file, progress = () => {}) {
+    const images = new Map(), token = makeId() + ':';
+    const decoder = new TextDecoder('utf-8', { fatal: true });
+    const chunks = [];
+    let pending = '', quoted = false, escape = false, key = false, value = false;
+    const step = 512 * 1024;
+    for (let offset = 0; offset < file.size; offset += step) {
+      progress(offset, file.size);
+      const text = decoder.decode(await file.slice(offset, offset + step).arrayBuffer(),
+        { stream: offset + step < file.size });
+      let start = 0;
+      // Skip runs of ordinary base64 characters without scanning each byte in JS.
+      const special = /["\\:,\[\]{}]/g;
+      let match;
+      while ((match = special.exec(text))) {
+        const ch = match[0], i = match.index;
+        if (escape) {
+          escape = false;
+          if (i === start) { start = i + 1; pending += ch; continue; }
+        }
+        if (quoted && ch === '\\') {
+          pending += text.slice(start, i + 1);
+          start = i + 1;
+          escape = true;
+          continue;
+        }
+        if (ch === '"') {
+          if (!quoted) {
+            chunks.push(pending + text.slice(start, i));
+            pending = '"';
+          } else {
+            pending += text.slice(start, i + 1);
+            if (value) {
+              const id = token + images.size;
+              images.set(id, await Generation.b64Blob(JSON.parse(pending)));
+              pending = JSON.stringify(id);
+            }
+            key = pending === '"blob"';
+            value = false;
+            chunks.push(pending);
+            pending = '';
+          }
+          quoted = !quoted;
+          start = i + 1;
+        } else if (!quoted) {
+          value = key && ch === ':';
+          key = false;
+        }
+      }
+      pending += text.slice(start);
+      if (start < text.length) escape = false;
+    }
+    progress(file.size, file.size);
+    chunks.push(pending);
+    return JSON.parse(chunks.join(''), (name, v) => name === 'blob' && images.has(v) ? images.get(v) : v);
+  }
+
+  let reading = false;
   $('importFile').onchange = async event => {
     const file = event.target.files[0];
-    if (!file) return;
+    if (!file || reading) return;
+    reading = true;
+    const dialog = $('readProgress');
+    showDialog(dialog.id);
+    const check = () => {
+      if (!dialog.open) throw new DOMException('已取消读取', 'AbortError');
+    };
     try {
-      const data = JSON.parse(await file.text());
+      const data = await readVolume(file, (bytes, total) => {
+        check();
+        $('readStatus').textContent = '读取备份 ' + Math.ceil(bytes / 1048576) + ' / ' + Math.ceil(total / 1048576) + ' MiB';
+      });
+      $('readStatus').textContent = '正在核对编号与图片…';
       toast('正在核对重复内容与图片……');
-      const plan = await BackupRestore.analyzeBackupImport(data);
+      const plan = await BackupRestore.analyzeBackupImport(data, false, check);
+      check();
+      closeDialog(dialog.id);
       importOriginal = null;
       importChoice = null;
       showRestorePreview(data, plan);
     } catch (error) {
-      toast(`恢复失败：${error.message}`);
-    } finally { event.target.value = ''; }
+      if (dialog.open) closeDialog(dialog.id);
+      toast(error.name === 'AbortError' ? '已取消读取，资料未更改' : `恢复失败：${error.message}`);
+    } finally {
+      reading = false;
+      if (dialog.open) closeDialog(dialog.id);
+      event.target.value = '';
+    }
   };
 
   // Custom transfers keep the user's explicit choices separate from shared image links.
@@ -255,6 +369,10 @@ const Backup = (() => {
     selected.recipes = selected.recipes.map(item => {
       const recipe = { ...item };
       if (!ids.artworks.has(String(item.coverArtworkId))) recipe.coverArtworkId = null;
+      if (Array.isArray(item.characterRows) && item.characterRows.some(row => row.id && !ids.characters.has(row.id))) {
+        delete recipe.characterRows;
+        delete recipe.roleBindings;
+      }
       if (Array.isArray(item.defaultParams?.vibes)) {
         recipe.defaultParams = { ...item.defaultParams, vibes: item.defaultParams.vibes.filter(ref => ids.vibes.has(String(ref.id))) };
       }
@@ -281,6 +399,11 @@ const Backup = (() => {
   }
 
   (() => {
+    const previews = new Set();
+    function releasePreviews() {
+      for (const url of previews) URL.revokeObjectURL(url);
+      previews.clear();
+    }
     const dialog = $('backupPicker'), grid = $('pickGrid'), pageSize = 30;
     const tabs = ['recipes', 'characters', 'words', 'artworks', 'vibes'];
     let picker = null;
@@ -461,6 +584,7 @@ const Backup = (() => {
     }
 
     function render(reset = false) {
+      releasePreviews();
       const { type, source, links, folders } = picker;
       const query = $('pickSearch').value.trim().toLowerCase(), kind = $('pickKind').value;
       const selected = $('pickChecked').checked ? selection().ids[type] : null;
@@ -495,7 +619,13 @@ const Backup = (() => {
           (type === 'words' ? Words.kindName(item.kind) + ' · ' : '') + linked.length + ' 张';
         const cover = card.firstChild;
         const preview = type === 'vibes' ? item.thumbnail || item.image : image?.blob;
-        if (preview && typeof preview === "string") {
+        if (preview instanceof Blob) {
+          const img = new Image();
+          img.src = URL.createObjectURL(preview);
+          previews.add(img.src);
+          img.alt = '';
+          cover.append(img);
+        } else if (preview && typeof preview === "string") {
           const img = new Image();
           img.loading = 'lazy';
           img.decoding = 'async';
@@ -529,7 +659,8 @@ const Backup = (() => {
         render(true);
         showDialog('backupPicker');
       } catch (error) {
-        picker = null;
+        releasePreviews();
+          picker = null;
         $('restorePreviewDetail').textContent = error.message;
       }
     };
@@ -573,7 +704,8 @@ const Backup = (() => {
         const selected = restrictBackup(picker.source, choice.ids);
         trimBackupLinks(selected, choice.ids);
         const { vibes, ...libraries } = selected;
-        const data = { ...libraries, vibeRecords: vibes, backupSet: importOriginal.backupSet };
+        const part = importOriginal.backupSet;
+        const data = { ...libraries, vibeRecords: vibes, backupSet: part && { ...part, counts: undefined } };
         $('pickCount').textContent = '正在核对所选资料…';
         dialog.querySelector('.pick-tools').inert = grid.inert = $('pickTabs').inert = true;
         const plan = await BackupRestore.analyzeBackupImport(data);
@@ -592,6 +724,7 @@ const Backup = (() => {
     };
     dialog.addEventListener('close', () => {
       if (dialog.open) return;
+      releasePreviews();
       picker = null;
       dialog.querySelector('.pick-tools').inert = grid.inert = $('pickTabs').inert = false;
       grid.replaceChildren();
@@ -599,7 +732,7 @@ const Backup = (() => {
   })();
 
   return Object.freeze({
-    showRestorePreview, artworkCharacterIds, withTransferId, blobFingerprint,
+    readVolume, get reading() { return reading; }, showRestorePreview, artworkCharacterIds, withTransferId, blobFingerprint,
     restrictArtworkLinks, blobToDataURL, BACKUP_DATA_TYPES, selectedBackupTypes,
     backupSelection, deviceId, trimBackupLinks, BACKUP_TYPE_LABELS, localDateString,
     get workspace() { return workspaceExport; },

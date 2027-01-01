@@ -15,17 +15,17 @@ const BackupExport = (() => {
       const updated = await StudioStorage.patchRecipe(recipe.id, current => {
         if (current.updatedAt !== recipe.updatedAt) throw new Error('备份期间配方被修改，请重新开始备份');
         return { transferId: Backup.withTransferId(current, 'recipe', sourceDeviceId).transferId };
-      });
+      }, true);
       recipe.transferId = updated.transferId;
     }
-    for (const [type, key, read] of [['words', WORDS_KEY, Words.words], ['characters', CHARACTERS_KEY, Characters.characters]]) {
+    for (const [type, key] of [['words', WORDS_KEY], ['characters', CHARACTERS_KEY]]) {
       const ids = new Map();
       selected[type] = selected[type].map(record => {
         const exported = Backup.withTransferId(record, type === 'words' ? 'word' : 'character', sourceDeviceId);
         if (!record.transferId) ids.set(String(record.id), exported.transferId);
         return exported;
       });
-      if (ids.size) StudioStorage.writeLocalLibrary(key, type === 'words' ? 'word' : 'character', read().map(record => ids.has(String(record.id)) ? { ...record, transferId: ids.get(String(record.id)) } : record));
+      if (ids.size) StudioStorage.writeLocalLibrary(key, type === 'words' ? 'word' : 'character', StudioStorage.readLocalLibrary(key, type === "words" ? "word" : "character").map(record => ids.has(String(record.id)) ? { ...record, transferId: ids.get(String(record.id)) } : record), true);
     }
     selected.collections = selected.collections.map(record => Backup.withTransferId(record, 'collection', sourceDeviceId));
   }
@@ -54,6 +54,8 @@ const BackupExport = (() => {
         unit.records.get(kind).set(String(item.id), item);
         const dependency = (library, id) => add(library, indexes.get(library).get(String(id || '')));
         if (item.folderId) dependency('collections', item.folderId);
+        if (kind === 'recipes' && Array.isArray(item.characterRows))
+          for (const row of item.characterRows) dependency('characters', row.id);
         if (kind === 'artworks') {
           dependency('recipes', item.recipeId);
           dependency('words', item.sceneWordId);
@@ -82,19 +84,25 @@ const BackupExport = (() => {
   }
 
   async function exportBackupRecord(type, record, state) {
+    if (type === 'recipes' && Array.isArray(record.characterRows) &&
+        (!state.types.has('characters') || state.customIds && record.characterRows.some(row => row.id && !state.customIds.characters.has(row.id)))) {
+      record = { ...record };
+      delete record.characterRows;
+      delete record.roleBindings;
+    }
     if (type === 'recipes' && !state.types.has('vibes') && record.defaultParams?.vibes) {
       return { ...record, defaultParams: { ...record.defaultParams, vibes: [] } };
     }
     if (type !== 'artworks') return record;
     const stored = await StudioStorage.dbGet('artworks', record.id);
     if (!stored || !(stored.blob instanceof Blob)) throw new Error('图片已不存在或无法读取，请重新开始备份');
-    if (stored.updatedAt !== record.updatedAt) throw new Error('备份期间图片被修改，请重新开始备份');
+    if (stored.updatedAt !== record.updatedAt || stored.deletedAt !== record.deletedAt || stored.blob.size !== record._backupBlobSize) throw new Error('备份期间图片被修改，请重新开始备份');
     const artwork = { ...Backup.withTransferId(stored, 'artwork', state.sourceDeviceId), contentHash: stored.contentHash || await Backup.blobFingerprint(stored.blob) };
     if (!stored.transferId || !stored.contentHash) {
       const updated = await StudioStorage.changeGalleryArtworks([record.id], current => {
         if (current.updatedAt !== record.updatedAt) throw new Error('备份期间图片被修改，请重新开始备份');
         return { transferId: artwork.transferId, contentHash: artwork.contentHash };
-      }, { touch: false });
+      }, { touch: false, includeTrash: true });
       if (!updated.length) throw new Error('备份期间图片被删除，请重新开始备份');
     }
     const { blob, ...exported } = artwork;
@@ -118,7 +126,8 @@ const BackupExport = (() => {
     const header = {
       app: 'NAI 镜头台', version: 9, exportedAt: state.exportedAt, scope: state.scope,
       includedTypes: Backup.BACKUP_DATA_TYPES.filter(type => state.types.has(type)),
-      backupSet: { id: state.id, index: state.index + 1, total: state.volumes.length }
+      backupSet: { id: state.id, index: state.index + 1, total: state.volumes.length,
+        counts: Object.fromEntries(BACKUP_ARRAYS.map(key => [key, volume.records.get(key).size])) }
     };
     const pieces = [JSON.stringify(header).slice(0, -1)];
     let completed = 0;
@@ -130,15 +139,41 @@ const BackupExport = (() => {
         ensureActive();
         if (!first) pieces.push(',');
         first = false;
-        pieces.push(new Blob([JSON.stringify(await exportBackupRecord(type, record, state))]));
+        const item = await exportBackupRecord(type, record, state);
+        if (type === 'artworks') {
+          const { blob, ...metadata } = item;
+          pieces.push(JSON.stringify(metadata).slice(0, -1), ',"blob":"', new Blob([blob]), '"}');
+        } else pieces.push(new Blob([JSON.stringify(item)]));
         ensureActive();
-        $('backupSummary').textContent = `正在准备第 ${state.index + 1}/${state.volumes.length} 份：${++completed}/${total} 项。请保持页面打开。`;
+        $('backupSummary').textContent = `正在准备第 ${state.index + 1}/${state.volumes.length} 份：${++completed}/${total} 项，预计 ${Math.ceil(volume.bytes / 1048576)} MiB。请保持页面打开。`;
         await new Promise(resolve => setTimeout(resolve, 0));
       }
       pieces.push(']');
     }
     pieces.push('}');
     return new Blob(pieces, { type: 'application/json' });
+  }
+
+  // Keep only a compact signature. Generated transfer IDs and immutable blob
+  // hashes may be populated by this export without changing user content.
+  async function revisionOf(selected) {
+    const parts = [];
+    let batch = [], bytes = 0;
+    async function flush() {
+      if (batch.length) parts.push(await Backup.blobFingerprint(new Blob(batch)));
+      bytes = 0;
+      batch = [];
+    }
+    for (const type of ['artworks','recipes','words','characters','vibes','collections']) {
+      for (const { transferId, contentHash, ...record } of selected[type]) {
+        const json = JSON.stringify([type, record]);
+        batch.push(json);
+        bytes += json.length;
+        if (bytes >= 1024 * 1024) await flush();
+      }
+    }
+    await flush();
+    return parts.join(':');
   }
 
   function resetBackupExport() {
@@ -167,6 +202,11 @@ const BackupExport = (() => {
         const startDate = $('backupStartDate').value, endDate = $('backupEndDate').value, types = Backup.selectedBackupTypes();
         const selected = await Backup.backupSelection(scope, startDate, endDate, types, true);
         ensureActive();
+        const revision = await revisionOf(selected);
+        const verify = async () => {
+          const latest = await Backup.backupSelection(scope, startDate, endDate, types, true);
+          if (await revisionOf(latest) !== revision) throw new Error('资料已变化，请关闭并重新开始备份');
+        };
         const sourceDeviceId = Backup.deviceId();
         await prepareBackupIdentities(selected, sourceDeviceId);
         ensureActive();
@@ -175,15 +215,17 @@ const BackupExport = (() => {
         const typeLabel = types.size === Backup.BACKUP_DATA_TYPES.length ? '全部内容' : Backup.BACKUP_DATA_TYPES.filter(type => types.has(type)).map(type => Backup.BACKUP_TYPE_LABELS[type]).join('+');
         const rangeLabel = scope === 'range' ? `${startDate}至${endDate}` : `${customIds ? "自选" : "全部"}_${Backup.localDateString()}`;
         pendingBackupExport = {
-          id: makeId(), index: 0, sourceDeviceId, types, exportedAt: new Date().toISOString(),
+          verify, id: makeId(), index: 0, sourceDeviceId, types, exportedAt: new Date().toISOString(),
           scope: scope === 'range' ? { type: 'range', startDate, endDate } : { type: scope }, customIds,
           wordIndex: new Map(Workbench.currentWordSourceIndex().map(entry => [String(entry.word.id), entry.word])),
-          filename: `NAI镜头台备份_${typeLabel}_${rangeLabel}`, volumes: planBackupVolumes(selected)
+          filename: `NAI镜头台备份_${Object.values(selected).some(list => list.some(row => row.deletedAt)) ? '含回收站_请用新版恢复_' : ''}${typeLabel}_${rangeLabel}`, volumes: planBackupVolumes(selected)
         };
       }
       const state = pendingBackupExport, volume = state.volumes[state.index];
       if (state.downloadUrl) { URL.revokeObjectURL(state.downloadUrl); state.downloadUrl = ''; }
       const blob = await serializeBackupVolume(state, volume, ensureActive);
+      ensureActive();
+      await state.verify();
       ensureActive();
       const suffix = state.volumes.length > 1 ? `_第${state.index + 1}份_共${state.volumes.length}份` : '';
       const url = URL.createObjectURL(blob), anchor = document.createElement('a');

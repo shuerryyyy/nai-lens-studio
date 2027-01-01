@@ -36,6 +36,13 @@ const StudioStorage = (() => {
       if (key in result && typeof result[key] !== 'string') result[key] = String(result[key] ?? '');
     }
     result.tags = Array.isArray(record.tags) ? record.tags.filter(tag => typeof tag === 'string') : splitTags(record.tags);
+    if (type === 'character') for (const key of ['forms', 'outfits']) {
+      if (!(key in record)) continue;
+      const items = record[key];
+      if (!Array.isArray(items) || items.some(item => !item || typeof item.id !== 'string' || !item.id ||
+          typeof item.name !== 'string' || typeof item.text !== 'string') ||
+          new Set(items.map(item => item.id)).size !== items.length) throw new Error('人物方案编号或内容无效');
+    }
     if (type === 'character' && 'roles' in record) {
       if (Array.isArray(record.roles)) {
         result.roles = [...new Set(record.roles.filter(name => typeof name === 'string' && name.trim() && !/[【】|\r\n]/.test(name)).map(name => name.trim()))];
@@ -55,6 +62,8 @@ const StudioStorage = (() => {
     try {
       const list = JSON.parse(localStorage.getItem(key) ?? '[]');
       if (!Array.isArray(list)) throw new Error('资料格式错误');
+      if (list.some(row => row?.id == null || String(row.id) === '') ||
+          new Set(list.map(row => String(row.id))).size !== list.length) throw new Error('资料编号缺失或冲突');
       const records = list.map(item => normalizeLibraryRecord(item, type));
       if (libraryErrors.delete(key)) updateStorageStatus();
       return records;
@@ -72,12 +81,23 @@ const StudioStorage = (() => {
   // Only the UI may fall back to an empty list. Writes, exports and restores
   // must read strictly so unreadable data is never silently replaced or omitted.
   function libraryForDisplay(key, type) {
-    try { return readLocalLibrary(key, type); }
+    try { return readLocalLibrary(key, type).filter(active); }
     catch { return []; }
   }
 
-  function writeLocalLibrary(key, type, list) {
-    readLocalLibrary(key, type);
+  const active = item => !item.deletedAt;
+  function writeLocalLibrary(key, type, list, includeTrash = false) {
+    if (document.documentElement.dataset.stage === 'blocked') throw new Error('档案处于保护状态，无法写入');
+    const raw = readLocalLibrary(key, type);
+    if (!includeTrash) {
+      const hidden = raw.filter(row => row.deletedAt);
+      const ids = new Set(list.map(row => row.id));
+      if (hidden.some(row => ids.has(row.id))) throw new Error('资料已移入回收站，请刷新');
+      list = [...list, ...hidden];
+      if (raw.some(row => !row.deletedAt && !ids.has(row.id))) throw new Error('其他窗口新增或恢复了资料，请刷新后再试');
+    }
+    if (new Set(list.map(row => row.id)).size !== list.length) throw new Error('编号冲突，未写入');
+
     localStorage.setItem(key, JSON.stringify(list));
   }
 
@@ -106,7 +126,7 @@ const StudioStorage = (() => {
 
   function storeRequest(storeName, mode, operation, signal) {
     return new Promise((resolve, reject) => {
-      const transaction = db.transaction(storeName, mode);
+      const transaction = archiveTransaction(storeName, mode);
       const request = operation(transaction.objectStore(storeName));
       if (signal && mode === 'readonly') signal.addEventListener('abort', () => {
         if (request.readyState === 'pending') transaction.abort();
@@ -146,16 +166,53 @@ const StudioStorage = (() => {
   });
   const dbPut = (store, value) => withArtworkStorage(async () => {
     const record = store === 'artworks' ? await artworkForStorage(value) : value;
+    if (['recipes', 'vibes', 'collections'].includes(store)) {
+      return new Promise((resolve, reject) => {
+        const tx = archiveTransaction(store, 'readwrite'), records = tx.objectStore(store);
+        const get = records.get(record.id);
+        get.onsuccess = () => {
+          if (get.result?.deletedAt) tx.abort();
+          else records.put(record);
+        };
+        tx.oncomplete = () => resolve(record.id);
+        tx.onabort = () => reject(tx.error || new Error('资料已被删除，请刷新'));
+      });
+    }
     return storeRequest(store, 'readwrite', objectStore => objectStore.put(record));
   });
   const dbDelete = (store, id) => storeRequest(store, 'readwrite', objectStore => objectStore.delete(id));
   const dbClear = store => storeRequest(store, 'readwrite', objectStore => objectStore.clear());
   const dbGet = (store, id, signal) => storeRequest(store, 'readonly', objectStore => objectStore.get(id), signal).then(record => store === 'artworks' ? artworkFromStorage(record) : record);
-  const dbAll = store => storeRequest(store, 'readonly', objectStore => objectStore.getAll()).then(records => store === 'artworks' ? records.map(artworkFromStorage) : records);
+  // Compound key cannot collide with user folder strings. Never export the journal.
+  const restoreKey = ['nai.restore', 1];
+  function exclusive(work) {
+    return navigator.locks ? navigator.locks.request('nai.archive.v1', work) : work();
+  }
+  const journal = () => storeRequest('collections', 'readonly', store => store.get(restoreKey));
+  const beginRestore = changes => storeRequest('collections', 'readwrite',
+    store => store.add({ id: restoreKey, changes }));
+  async function recoverRestore() {
+    const pending = await journal();
+    if (!pending) return;
+    if (!Array.isArray(pending.changes)) throw new Error('恢复日志格式不支持，已保留原数据');
+    for (const { key, before, written } of pending.changes) {
+      const value = localStorage.getItem(key);
+      if (![WORDS_KEY, CHARACTERS_KEY].includes(key) || (value !== before && value !== written))
+        throw new Error('上次恢复中断，资料已发生变化。已保留恢复日志，请先备份并检查资料。');
+    }
+    for (const { key, before, written } of pending.changes) {
+      if (localStorage.getItem(key) !== written) continue;
+      if (before === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, before);
+    }
+    await dbDelete('collections', restoreKey);
+  }
+
+  const dbAll = store => storeRequest(store, 'readonly', objectStore => objectStore.getAll()).then(records => store === 'artworks' ? records.map(artworkFromStorage) : store === 'collections' ? records.filter(row => !Array.isArray(row.id)) : records);
 
   function writeGallery(operation) {
     return new Promise((resolve, reject) => {
-      const tx = db.transaction(['artworks', 'recipes'], 'readwrite');
+      const tx = archiveTransaction(['artworks', 'recipes'], 'readwrite');
       let result, failure;
       const run = callback => {
         try { callback(); } catch (error) { failure = error; tx.abort(); }
@@ -171,10 +228,10 @@ const StudioStorage = (() => {
 
   // Small recipe edits must use the latest row, not a snapshot taken before
   // an import, generation, or another tab changed the recipe.
-  function patchRecipe(id, change) {
+  function patchRecipe(id, change, includeTrash = false) {
     return writeGallery((artworks, recipes, onResult, finish) => {
       onResult(recipes.get(id), current => {
-        if (!current) throw new Error('配方已删除，请刷新后重试');
+        if (!current || current.deletedAt && !includeTrash) throw new Error('配方已删除，请刷新后重试');
         const updated = { ...current, ...change(current) };
         recipes.put(updated);
         finish(updated);
@@ -187,6 +244,7 @@ const StudioStorage = (() => {
       const stored = await artworkForStorage(artwork);
       return writeGallery((artworks, recipes, onResult, finish) => {
         const save = recipe => {
+          if (recipe?.deletedAt) recipe = null;
           const association = { recipeId: recipe?.id || '', category: recipe?.name || '未分类' };
           onResult(artworks.add({ ...stored, ...association }), id => {
             if (recipe) {
@@ -212,14 +270,14 @@ const StudioStorage = (() => {
     return fallbackBlobs;
   }
 
-  function changeGalleryArtworks(ids, change, { remove = false, targetRecipeId, touch = true } = {}) {
+  function changeGalleryArtworks(ids, change, { remove = false, targetRecipeId, touch = true, includeTrash = false } = {}) {
     return withArtworkStorage(async () => {
       const fallbackBlobs = storeArtworkAsBytes && !remove ? await legacyArtworkBytes(ids) : null;
       return writeGallery((artworks, recipes, onResult, finish) => {
         const now = Date.now(), updated = [], clearCovers = new Set();
         const moving = targetRecipeId !== undefined;
         const apply = owners => {
-          const target = moving && targetRecipeId ? owners.find(recipe => recipe.id === targetRecipeId) : null;
+          const target = moving && targetRecipeId ? owners.find(recipe => active(recipe) && recipe.id === targetRecipeId) : null;
           if (moving && targetRecipeId && !target) throw new Error('目标配方已不存在');
           let remaining = ids.length;
           const complete = () => {
@@ -232,10 +290,9 @@ const StudioStorage = (() => {
           };
           if (!remaining) complete();
           for (const id of ids) onResult(artworks.get(id), record => {
-            if (record) {
+            if (record && (includeTrash || active(record))) {
               if (remove) {
-                artworks.delete(id);
-                clearCovers.add(id);
+                artworks.put({ ...record, deletedAt: now });
                 updated.push(record);
               } else {
                 const patch = moving ? { recipeId: targetRecipeId, category: target?.name || '未分类' } : change(record);
@@ -250,61 +307,49 @@ const StudioStorage = (() => {
             if (!--remaining) complete();
           });
         };
-        if (remove || moving) onResult(recipes.getAll(), apply);
+        if (moving) onResult(recipes.getAll(), apply);
         else apply([]);
       });
     }).then(records => records.map(artworkFromStorage));
   }
 
-  // Keep folder deletion atomic without reading every full image into memory
-  // or writing stale copies over newer changes to unrelated fields.
-  function deleteCollectionAndDetach({ id, libraryType }) {
-    return withArtworkStorage(async () => {
-      const fallback = storeArtworkAsBytes && libraryType === 'artworks'
-        ? await legacyArtworkBytes((await backupArtworkMetadata({ omitEncodings: true }))
-            .filter(item => item.folderId === id).map(item => item.id))
-        : null;
-      return new Promise((resolve, reject) => {
-        const tx = db.transaction(['collections', libraryType], 'readwrite');
-        let failure;
-        tx.oncomplete = resolve;
-        tx.onabort = () => reject(failure || tx.error || new Error('文件夹删除失败，内容已保留'));
-        tx.objectStore('collections').delete(id);
-        const request = tx.objectStore(libraryType).openCursor();
+  // Resource contents and references stay on the original record. Re-read inside
+  // the transaction so a stale panel cannot permanently remove a restored item.
+  async function changeTrash(store, ids, action, expected = new Map()) {
+    if (!['move','restore','purge'].includes(action)) throw new Error('操作无效');
+    const now = Date.now();
+    function change(item) {
+      if (!item || (action === 'move') !== active(item) ||
+          expected.has(item.id) && expected.get(item.id) !== item.deletedAt)
+        throw new Error('资料已变化，请重新打开回收站');
+      if (action === 'move') return { ...item, deletedAt: now };
+      if (action === 'purge') return null;
+      const { deletedAt, ...record } = item;
+      return record;
+    }
+    if (store === 'words' || store === 'characters') {
+      const [key, type] = store === 'words' ? [WORDS_KEY,'word'] : [CHARACTERS_KEY,'character'];
+      const list = readLocalLibrary(key, type);
+      const selected = new Set(ids);
+      if (list.filter(row => selected.has(row.id)).length !== ids.length) throw new Error('资料已变化');
+      writeLocalLibrary(key, type, list.map(row => selected.has(row.id) ? change(row) : row).filter(Boolean), true);
+      return;
+    }
+    await new Promise((resolve, reject) => {
+      const tx = archiveTransaction(store, 'readwrite'), records = tx.objectStore(store);
+      let failure;
+      tx.oncomplete = resolve;
+      tx.onabort = () => reject(failure || tx.error || new Error('操作中止'));
+      for (const id of ids) {
+        const request = records.get(id);
         request.onsuccess = () => {
-          const cursor = request.result;
-          if (!cursor) return;
           try {
-            const item = cursor.value;
-            if (item.folderId === id) {
-              if (item.blob instanceof Blob && fallback?.has(item.id)) item.blob = fallback.get(item.id);
-              cursor.update({ ...item, folderId: '', updatedAt: Date.now() });
-            }
-            cursor.continue();
+            const next = change(request.result);
+            if (next) records.put(next);
+            else records.delete(id);
           } catch (error) { failure = error; tx.abort(); }
         };
-      });
-    });
-  }
-
-  function deleteGalleryRecipe(recipeId) {
-    const ids = new Set(Array.isArray(recipeId) ? recipeId : [recipeId]);
-    return withArtworkStorage(async () => {
-      const fallbackBlobs = storeArtworkAsBytes
-        ? await legacyArtworkBytes((await backupArtworkMetadata({ omitEncodings: true })).filter(item => ids.has(item.recipeId)).map(item => item.id))
-        : null;
-      return writeGallery((artworks, recipes, onResult) => {
-        for (const id of ids) recipes.delete(id);
-        onResult(artworks.openCursor(), cursor => {
-          if (!cursor) return;
-          const artwork = cursor.value;
-          if (ids.has(artwork.recipeId)) {
-            const blob = artwork.blob instanceof Blob ? fallbackBlobs?.get(artwork.id) || artwork.blob : artwork.blob;
-            cursor.update({ ...artwork, blob, recipeId: '', category: '未分类', updatedAt: Date.now() });
-          }
-          cursor.continue();
-        });
-      });
+      }
     });
   }
 
@@ -314,7 +359,7 @@ const StudioStorage = (() => {
 
   function backupArtworkMetadata({ omitEncodings = false } = {}) {
     return new Promise((resolve, reject) => {
-      const records = [], tx = db.transaction('artworks', 'readonly');
+      const records = [], tx = archiveTransaction('artworks', 'readonly');
       const request = tx.objectStore('artworks').openCursor();
       request.onsuccess = () => {
         const cursor = request.result;
@@ -343,7 +388,7 @@ const StudioStorage = (() => {
     if (writes.artworks) writes = { ...writes, artworks: await Promise.all(writes.artworks.map(artworkForStorage)) };
     const stores = [...new Set([...Object.keys(writes), ...Object.keys(removals)])];
     return new Promise((resolve, reject) => {
-      const tx = db.transaction(stores, 'readwrite');
+      const tx = archiveTransaction(stores, 'readwrite');
       tx.oncomplete = resolve;
       tx.onabort = () => reject(tx.error || new Error('保存失败，本次修改已撤销'));
       tx.onerror = () => {};
@@ -355,15 +400,64 @@ const StudioStorage = (() => {
     });
   }
 
-  function transaction(stores, mode) { return db.transaction(stores, mode); }
+  function archiveTransaction(stores, mode) {
+    if (mode === 'readwrite' && document.documentElement.dataset.stage === 'blocked')
+      throw new Error('档案处于保护状态，无法写入');
+    return db.transaction(stores, mode);
+  }
+  async function diagnose() {
+    const issues = [];
+    if (await journal()) issues.push('存在中断的恢复日志');
+    const groups = { artworks: await backupArtworkMetadata({ omitEncodings: true }),
+      recipes: await dbAll('recipes'), collections: await dbAll('collections'), vibes: await dbAll('vibes') };
+    for (const [name, key] of [['words', WORDS_KEY], ['characters', CHARACTERS_KEY]]) {
+      try {
+        const list = JSON.parse(localStorage.getItem(key) ?? '[]');
+        if (!Array.isArray(list)) throw new Error();
+        groups[name] = list;
+      } catch { issues.push(name + ' JSON 格式损坏'); groups[name] = []; }
+    }
+    const ids = {};
+    for (const [type, rows] of Object.entries(groups)) {
+      ids[type] = new Set();
+      const transfers = new Set();
+      for (const row of rows) {
+        if (!row?.id || ids[type].has(String(row.id))) issues.push(type + ' 编号缺失或重复');
+        ids[type].add(String(row?.id));
+        if (row?.transferId && transfers.has(row.transferId)) issues.push(type + ' 迁移编号冲突');
+        if (row?.transferId) transfers.add(row.transferId);
+      }
+    }
+    const check = (type, id) => { if (id && !ids[type].has(String(id))) issues.push(type + ' 引用缺失'); };
+    for (const rows of Object.values(groups)) for (const row of rows) {
+      if (!row) continue;
+      check('collections', row.folderId);
+      check('recipes', row.recipeId);
+      check('artworks', row.coverArtworkId);
+      check('words', row.sceneWordId);
+      for (const id of Array.isArray(row.exampleWordIds) ? row.exampleWordIds : []) check('words', id);
+      for (const id of Backup.artworkCharacterIds(row)) check('characters', id);
+      for (const items of [row.items, row.vibes, row.defaultParams?.vibes, row.wordSources])
+        if (Array.isArray(items)) for (const ref of items) {
+          if (items === row.wordSources) check('words', ref?.wordId);
+          else check('vibes', ref?.id);
+        }
+    }
+    const space = await navigator.storage?.estimate?.().catch(() => null);
+    if (space?.quota && space.usage > space.quota * 0.9) issues.push('可用空间低于 10%');
+    if (!localStorage.getItem(MIGRATION_KEY)) issues.push('旧库迁移未完成');
+    return issues;
+  }
+
   function libraryError(key) { return libraryErrors.get(key); }
 
   return Object.freeze({
-    transaction, libraryError, savePreference, dbAll, commitRecords, dbAdd,
+    diagnose, exclusive, journal, beginRestore, recoverRestore, restoreKey,
+    transaction: archiveTransaction, libraryError, savePreference, dbAll, commitRecords, dbAdd,
     normalizeLibraryRecord, backupArtworkMetadata, libraryForDisplay, writeLocalLibrary, dbGet,
-    dbPut, patchRecipe, deleteGalleryRecipe, changeGalleryArtworks, writeGallery,
+    dbPut, patchRecipe, changeTrash, active, changeGalleryArtworks, writeGallery,
     archiveGeneratedArtwork, readLocalLibrary, withArtworkStorage, artworkForStorage, dbDelete,
-    deleteCollectionAndDetach, openDB, updateStorageStatus, artworkMetadata,
+    openDB, updateStorageStatus, artworkMetadata,
     get ready() { return Boolean(db); },
   });
 })();

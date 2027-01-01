@@ -155,7 +155,7 @@ const Gallery = (() => {
     }));
   }
   function matchesGalleryFacets(item) {
-    return (!galleryFacets.recipe || (galleryFacets.recipe === '__none__' ? !item.recipeId : String(item.recipeId) === galleryFacets.recipe))
+    return (!galleryFacets.recipe || (galleryFacets.recipe === '__none__' ? !Library.recipes.some(recipe => recipe.id === item.recipeId) : String(item.recipeId) === galleryFacets.recipe))
       && (!galleryFacets.tag || (item.tags || []).includes(galleryFacets.tag))
       && (!galleryFacets.model || item.model === galleryFacets.model)
       && (!galleryFacets.favorite || Boolean(item.favorite));
