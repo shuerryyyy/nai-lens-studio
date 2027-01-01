@@ -203,6 +203,9 @@ const Backup = (() => {
       $('restorePreviewDetail').textContent += '。同一画面词会采用备份中较新的带人物标记的正文';
     }
     $('restorePreviewDetail').textContent += `。Vibe 素材/组合：${plan.stats.vibeCount || 0} 项。同一人物采用修改时间较新的版本；时间相同或缺失时保留本地内容`;
+    if (plan.data.rolePlaceholders?.length) {
+      $('restorePreviewDetail').textContent += '。新增 ' + plan.aliasAdditions.length + ' 条人物占位符规则，已有的同名占位符保留本机设置';
+    }
     const removed = ['artworks','recipes','words','characters','vibeRecords','collections']
       .reduce((total, type) => total + plan.data[type].filter(row => row.deletedAt).length, 0);
     if (removed) $('restorePreviewDetail').textContent += '。含回收站资料 ' + removed + ' 项，已有资料保持本机删除状态。';
@@ -465,6 +468,7 @@ const Backup = (() => {
           document.querySelectorAll('.view .export-check input').forEach(syncCheck);
           document.querySelectorAll(imageSelector).forEach(markImage);
         }
+        if (changedType === 'words' && !only.checked) updateWordResults();
         if ($('vibeDialog').open) $('vibeLibraryList').querySelectorAll('.export-check input').forEach(syncCheck);
       }
       function syncCheck(input) {
@@ -504,16 +508,28 @@ const Backup = (() => {
         setItem({id}, !ids.artworks.has(String(id)), state, 'artworks');
         refresh('artworks');
       }
+      const wordResults = $('exportWordResults');
+      function updateWordResults(results = Words.filteredWords()) {
+        const active = !!results.length && results.every(item => ids.words.has(String(item.id)));
+        wordResults.disabled = !results.length;
+        wordResults.setAttribute('aria-pressed',String(active));
+        const label = results.length ? (active ? '取消全选' : '全选') + '当前筛选的 ' + results.length + ' 个词条' : '没有匹配的词条';
+        wordResults.setAttribute('aria-label',label);
+        wordResults.dataset.flatTooltip = label;
+      }
       function selectResults() {
         const type = $('view-library').classList.contains('active') ? 'artworks'
           : $('view-gallery').classList.contains('active') ? 'recipes' : $('characterPanel').hidden ? 'words' : 'characters';
         // Include all pages matched by gallery search, even when only the first 40 have mounted.
-        const results = type === 'artworks' ? Gallery.filteredImages : Array.from(
+        // Search input renders with a debounce. Never use the previous list
+        // of checkboxes for a tap immediately after typing a word query.
+        const results = type === 'words' ? Words.filteredWords() : type === 'artworks' ? Gallery.filteredImages : Array.from(
           document.querySelectorAll(`.view.active .export-check input[data-type="${type}"]`), input => input.dataset);
-        if (!results.length) return;
+        if (!results.length) return type === 'words' && updateWordResults(results);
         const check = results.some(item => !ids[type].has(String(item.id)));
         for (const item of results) setItem(item, check, state, type);
         refresh(type);
+        if (type === 'words') toast((check ? '已选中' : '已取消选择') + '当前筛选的 ' + results.length + ' 个词条');
       }
       function download() {
         if (BackupExport.busy || $('backupDialog').open) return;
@@ -530,7 +546,7 @@ const Backup = (() => {
         exportChoice = null;
         document.body.classList.remove('select-export');
         $('exportTools').hidden = true;
-        $('exportCancel').onclick = $('exportAll').onclick = $('exportVibes').onclick = only.onchange = null;
+        wordResults.onclick = $('exportCancel').onclick = $('exportAll').onclick = $('exportVibes').onclick = only.onchange = null;
         button.removeAttribute('aria-disabled');
         button.querySelector('use').setAttribute('href','#i-wand');
         dock.setAttribute('aria-label','生图队列');
@@ -543,10 +559,10 @@ const Backup = (() => {
       closeDialog('backupDialog');
       if (SelectionTools.selectingImages) SelectionTools.setArtworkSelectionMode(false);
       SelectionTools.exitAuthorSelections();
-      workspaceExport = { markRecord, markImage, toggleImage, includes, download, finish };
+      workspaceExport = { updateWordResults, markRecord, markImage, toggleImage, includes, download, finish };
       only.checked = false;
       only.onchange = redraw;
-      $('exportAll').onclick = selectResults;
+      wordResults.onclick = $('exportAll').onclick = selectResults;
       $('exportCancel').onclick = finish;
       $('exportVibes').hidden = !source.vibes.length;
       $('exportVibes').onclick = () => { Vibes.renderVibeLibrary(); showDialog('vibeDialog'); };

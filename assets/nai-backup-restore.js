@@ -14,10 +14,18 @@ const BackupRestore = (() => {
     const incomingRevision = revision(incoming), existingRevision = revision(existing);
     if (!incomingRevision || incomingRevision <= existingRevision) return { record: { ...existing }, changed: false };
     const record = { ...existing };
-    const editable = ['name', 'fullPrompt', 'negativePrompt', ...Object.keys(Characters.characterFieldLabels), 'roles', 'forms', 'outfits', 'tags', 'favorite', 'note', 'sourceUrl', 'author'];
+    const editable = ['name', 'fullPrompt', 'negativePrompt', ...Object.keys(Characters.characterFieldLabels), 'roles', 'forms', 'outfits', 'lookStyles', 'lookCombinations', 'tags', 'favorite', 'note', 'sourceUrl', 'author'];
     for (const key of editable) {
       // An explicit empty value is an edit; a field absent in old formats is not.
       if (Object.prototype.hasOwnProperty.call(incoming, key)) record[key] = incoming[key];
+    }
+    // An older editor can still update a character without knowing form roles.
+    if (incoming.forms && existing.forms) {
+      const byId = new Map(existing.forms.map(form => [form.id,form]));
+      record.forms = incoming.forms.map(form => {
+        const roles = byId.get(form.id)?.roles;
+        return !form.roles && roles ? {...form,roles} : form;
+      });
     }
     record.updatedAt = incomingRevision;
     return { record, changed: JSON.stringify(record) !== JSON.stringify(existing) };
@@ -48,12 +56,36 @@ const BackupRestore = (() => {
     if (type === 'character' && incoming.roles?.length) merged.roles = [...new Set([...(existing.roles || []), ...incoming.roles])];
     if (existing.lastUsedAt || incoming.lastUsedAt) merged.lastUsedAt = Math.max(existing.lastUsedAt || 0, incoming.lastUsedAt || 0);
     if (type === 'recipe') merged.defaultParams = { ...(incoming.defaultParams || {}), ...(existing.defaultParams || {}) };
+    // A partial transfer strips references to omitted libraries. Only fill
+    // missing links for the very same revision, never override later edits.
+    const sameRevision = existing.transferId && existing.transferId === incoming.transferId &&
+      existing.updatedAt === incoming.updatedAt;
+    if (sameRevision && type === 'recipe') {
+      if (!Array.isArray(existing.characterRows) && Array.isArray(incoming.characterRows) &&
+          existing.scenePrompt === incoming.scenePrompt && existing.characterPrompt === incoming.characterPrompt) {
+        merged.characterRows = incoming.characterRows;
+        merged.roleBindings = incoming.roleBindings;
+      }
+      if (!existing.defaultParams?.vibes?.length && incoming.defaultParams?.vibes?.length)
+        merged.defaultParams.vibes = incoming.defaultParams.vibes;
+    }
     if (type === 'collection' && Number.isSafeInteger(incoming.manualOrder) && (existing.manualOrder === undefined || existing.transferId && existing.transferId === incoming.transferId && Number(incoming.updatedAt) > Number(existing.updatedAt))) merged.manualOrder = incoming.manualOrder;
     if (type === 'recipe' && !merged.coverArtworkId && incoming.coverArtworkId) merged._incomingCoverArtworkId = incoming.coverArtworkId;
     if (type === 'artwork') {
+      if (sameRevision && !existing.vibes?.length && incoming.vibes?.length) merged.vibes = incoming.vibes;
       if (incoming.sceneWordId && (!existing.sceneWordId || Number(incoming.updatedAt) > Number(existing.updatedAt))) merged.sceneWordId = incoming.sceneWordId;
       if (Array.isArray(existing.exampleWordIds) || Array.isArray(incoming.exampleWordIds)) merged.exampleWordIds = [...new Set([...(Array.isArray(existing.exampleWordIds) ? existing.exampleWordIds : []), ...(Array.isArray(incoming.exampleWordIds) ? incoming.exampleWordIds : [])])];
-      if (!Array.isArray(existing.wordSources) && Array.isArray(incoming.wordSources)) merged.wordSources = incoming.wordSources;
+      if (Array.isArray(incoming.wordSources)) {
+        if (!Array.isArray(existing.wordSources) || sameRevision && !existing.wordSources.length) {
+          merged.wordSources = incoming.wordSources;
+        } else if (sameRevision) {
+          merged.wordSources = existing.wordSources.map((entry,i) => {
+            const other = incoming.wordSources[i];
+            return entry && !entry.wordId && other?.wordId && entry.content === other.content
+              ? {...entry,wordId:other.wordId} : entry;
+          });
+        }
+      }
       if (!promptOrder.valid(existing.promptOrder) && promptOrder.valid(incoming.promptOrder) && existing.fullPrompt === incoming.fullPrompt
         && incoming.promptOrder.every(id => (existing[id] || '') === (incoming[id] || ''))) {
         merged.promptOrder = incoming.promptOrder;
@@ -180,6 +212,7 @@ const BackupRestore = (() => {
     return {
       ...source,
       vibeRecords: vibeSource,
+      rolePlaceholders: SceneRoles.normalizeAliases(source.rolePlaceholders ?? []),
       collections: collectionSource.map(Folders.normalizeCollection),
       artworks: artworkSource.map(item => StudioStorage.normalizeLibraryRecord(item, 'artwork', true)),
       recipes: recipeSource.map(item => StudioStorage.normalizeLibraryRecord({ ...item, artistPrompt: item.artistPrompt ?? item.artist ?? '', positivePrompt: item.positivePrompt ?? item.positive ?? '', negativePrompt: item.negativePrompt ?? item.negative ?? '' }, 'recipe', true)),
@@ -200,6 +233,16 @@ const BackupRestore = (() => {
     if (part?.counts) {
       for (const type of ['artworks','recipes','words','characters','vibeRecords','collections'])
         if (part.counts[type] !== data[type].length) throw new Error('备份分卷记录不完整，请核对文件');
+    }
+    const aliasAdditions = [];
+    if (data.rolePlaceholders.length) {
+      const current = SceneRoles.readAliases();
+      if (!current) throw new Error('本机占位符规则读取失败，已保留原数据');
+      const known = new Set(current.map(item => item.text));
+      for (const item of data.rolePlaceholders) if (!known.has(item.text)) {
+        aliasAdditions.push(item);
+        known.add(item.text);
+      }
     }
     const folders = await StudioStorage.dbAll('collections');
     const before = { collections: snapshot(folders) };
@@ -303,7 +346,7 @@ const BackupRestore = (() => {
       recipe.coverArtworkId = null;
       if (!recipePlan.merges.includes(recipe)) recipePlan.merges.push(recipe);
     }
-    const plans = { before, data, collectionPlan, vibeRecords, characterPlan, recipePlan, wordPlan, artworkPlan: { additions, merges, skipped, idMap: artworkIdMap, originals: new Map(existingArtworks.map(item => [item.id, item])), restoredRecipeLinks } };
+    const plans = { before, data, aliasAdditions, collectionPlan, vibeRecords, characterPlan, recipePlan, wordPlan, artworkPlan: { additions, merges, skipped, idMap: artworkIdMap, originals: new Map(existingArtworks.map(item => [item.id, item])), restoredRecipeLinks } };
     plans.stats = {
       added: additions.length + recipePlan.additions.length + wordPlan.additions.length + characterPlan.additions.length,
       merged: merges.length + recipePlan.merges.length + wordPlan.merges.length + characterPlan.merges.length,
@@ -321,7 +364,7 @@ const BackupRestore = (() => {
     plans.stats.merged += collectionPlan.merges.length;
     plans.stats.skipped += collectionPlan.skipped;
     plans.stats.conflicts += collectionPlan.conflicts;
-    plans.stats.added += vibeRecords.newCount;
+    plans.stats.added += vibeRecords.newCount + aliasAdditions.length;
     plans.stats.merged += vibeRecords.length-vibeRecords.newCount;
     return plans;
   }
@@ -329,6 +372,11 @@ const BackupRestore = (() => {
   function prepareLocalChanges(plan, originals, localWrites) {
     const existingCharacters = StudioStorage.readLocalLibrary(CHARACTERS_KEY, "character");
     const existingWords = StudioStorage.readLocalLibrary(WORDS_KEY, "word");
+    if (plan.aliasAdditions.length) {
+      const key = SceneRoles.aliasKey, before = originals.get(key);
+      const written = JSON.stringify([...JSON.parse(before || '[]'), ...plan.aliasAdditions]);
+      localWrites.push({key,before,written});
+    }
     const replaceMerged = (existing, merges) => {
       const map = new Map(merges.map(item => [String(item.id), item]));
       return existing.map(item => map.get(String(item.id)) || item);
@@ -432,7 +480,7 @@ const BackupRestore = (() => {
     try {
       const plan = await StudioStorage.exclusive(async () => {
         await StudioStorage.recoverRestore();
-        const originals = new Map([CHARACTERS_KEY, WORDS_KEY].map(key => [key, localStorage.getItem(key)]));
+        const originals = new Map([CHARACTERS_KEY, WORDS_KEY, SceneRoles.aliasKey].map(key => [key, localStorage.getItem(key)]));
         const plan = await analyzeBackupImport(data, restoreRecipeLinks);
         prepareLocalChanges(plan, originals, localWrites);
         await StudioStorage.beginRestore(localWrites);
@@ -454,6 +502,7 @@ const BackupRestore = (() => {
       try {
         await Library.refreshData();
         await Vibes.refreshVibes();
+        if (plan.aliasAdditions.length) SceneRoles.renderAliases();
         SceneRoles.render();
         Workbench.updateActiveCharacterLabel();
       } catch { return { ...plan.stats, refreshFailed: true }; }

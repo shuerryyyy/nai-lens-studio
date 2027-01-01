@@ -83,10 +83,10 @@ const Words = (() => {
     sort.addEventListener('change', render);
   }
 
-  function batchWords(ids, action, button) {
+  function batchWords(ids, action) {
     const list = words(), picked = list.filter(item => ids.has(item.id));
     if (!picked.length) return;
-    if (action === 'copy') return copyText(picked.map(item => item.content).join('\n'), button);
+    if (!['category', 'add', 'remove'].includes(action)) return;
     const label = { category: '移动到分类', add: '加标签', remove: '移除标签' }[action];
     const value = prompt(label + (action === 'category' ? '' : '（多个用逗号分隔）'))?.trim();
     if (!value) return;
@@ -107,6 +107,19 @@ const Words = (() => {
     if (event.key === CHARACTERS_KEY) { Characters.renderCharacters(); SceneRoles.render(); }
   });
 
+  function filteredWords() {
+    const query = $('wordSearch').value.trim().toLowerCase();
+    const filter = wordKindFilter;
+    return words().filter(word => {
+      if (Backup.workspace && !Backup.workspace.includes('words', word)) return false;
+      const bundle = word.kind === 'bundle' ? bundleData(word) : {};
+      return (!filter || word.kind === filter) && (!query || [
+        word.name, word.content, bundle.artistPrompt, bundle.positivePrompt, bundle.negativePrompt,
+        word.category, word.author, word.note, word.sourceUrl, ...(word.tags || [])
+      ].join(' ').toLowerCase().includes(query));
+    });
+  }
+
   function renderWords() {
     updateSortIcon($('wordSort'));
     const gallery = WordGallery.wordLibraryFormat() === 'gallery';
@@ -115,16 +128,8 @@ const Words = (() => {
     if (!gallery) {
       WordGallery.resetIndex();
     }
-    const query = $('wordSearch').value.trim().toLowerCase();
-    const filter = wordKindFilter;
-    const list = sortLibraryRecords(words().filter(word => {
-      if (Backup.workspace && !Backup.workspace.includes('words', word)) return false;
-      const bundle = word.kind === 'bundle' ? bundleData(word) : {};
-      return (!filter || word.kind === filter) && (!query || [
-        word.name, word.content, bundle.artistPrompt, bundle.positivePrompt, bundle.negativePrompt,
-        word.category, word.author, word.note, word.sourceUrl, ...(word.tags || [])
-      ].join(' ').toLowerCase().includes(query));
-    }), $('wordSort').value);
+    const list = sortLibraryRecords(filteredWords(), $('wordSort').value);
+    Backup.workspace?.updateWordResults(list);
     SelectionTools.renderAuthorSelection('words', list.map(word => word.id));
     if (StudioStorage.libraryError(WORDS_KEY)) {
       $('wordList').textContent = StudioStorage.libraryError(WORDS_KEY);
@@ -291,7 +296,7 @@ const Words = (() => {
   function expandWord(id) { expandedWordId = id; }
 
   return Object.freeze({
-    batchWords, expandWord, toggleWord, openWordEditor, bundleData, words, renderWords,
+    batchWords, expandWord, toggleWord, openWordEditor, bundleData, words, filteredWords, renderWords,
     moveLocalRecordToFront, saveWords, bindWordActions, wordRowHTML, kindName, updateWordForm,
     get expandedId() { return expandedWordId; },
   });

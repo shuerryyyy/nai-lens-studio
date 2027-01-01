@@ -15,7 +15,7 @@ const Recipes = (() => {
   }
 
   function fillRecipeEditor(recipe = {}, useDefaults = false) {
-    const hasLook = SceneRoles.snapshot().characterRows.some(row => row.formId || row.outfitId);
+    const hasLook = SceneRoles.snapshot().characterRows.some(row => row.formId || row.outfitId || row.styleIds?.length);
     $('recipeLooksWrap').hidden = !hasLook;
     $('recipeLooks').checked = false;
     const params = recipe.defaultParams || {};
@@ -70,7 +70,7 @@ const Recipes = (() => {
     const now = Date.now();
     return {
       ...old,
-      ...($('recipeLooks').checked && !ImageImport.active ? SceneRoles.snapshot() : {}),
+      ...($('recipeLooks').checked && !ImageImport.active ? SceneRoles.snapshot(null,true) : {}),
       id: old?.id || makeId(),
       name: $('recipeName').value.trim(),
       artistPrompt: $('recipeArtist').value.trim(),

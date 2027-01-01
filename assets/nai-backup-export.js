@@ -129,6 +129,12 @@ const BackupExport = (() => {
       backupSet: { id: state.id, index: state.index + 1, total: state.volumes.length,
         counts: Object.fromEntries(BACKUP_ARRAYS.map(key => [key, volume.records.get(key).size])) }
     };
+    // Global recognition rules belong to full word-library transfers only.
+    if (state.types.has('words') && state.scope?.type === 'all') {
+      const rules = SceneRoles.readAliases();
+      if (!rules) throw new Error('无法读取人物占位符规则，原数据已保留');
+      if (rules.length) header.rolePlaceholders = rules;
+    }
     const pieces = [JSON.stringify(header).slice(0, -1)];
     let completed = 0;
     const total = BACKUP_ARRAYS.reduce((count, type) => count + volume.records.get(type).size, 0);

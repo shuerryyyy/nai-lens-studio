@@ -90,9 +90,15 @@ const Workbench = (() => {
   function selectedPromptCharacters() {
     const ids = selectedCharacterIds();
     if (!ids.length) return [];
-    const active = new Set(SceneRoles.resolve().active.map(row => row.id));
+    const active = SceneRoles.resolve().active;
     const byId = new Map(Characters.characters().map(person => [person.id, person]));
-    return ids.filter(id => active.has(id)).map(id => byId.get(id)).filter(Boolean);
+    return ids.flatMap(id => {
+      const person = byId.get(id);
+      const rows = active.filter(row=>row.id===id);
+      if (!person || !rows.length) return [];
+      const negativePrompt = rows.map(row => row.lookNegative ?? Looks.negative(person,row.formId)).filter(Boolean).join(', ');
+      return [{...person,negativePrompt}];
+    });
   }
 
   function syncCharacterNegativePrompt(base = baseNegativePrompt(), people = selectedPromptCharacters()) {
@@ -171,7 +177,7 @@ const Workbench = (() => {
         range.start >= 0 && range.start < range.end && range.end <= linkedScene.length && range.offset >= 0)) : [];
     if (data.rememberToken) $('token').value = localStorage.getItem(TOKEN_KEY) || '';
     regularSampling = data.regularSampling || null;
-    SceneRoles.restore(data, selectedCharacterIds());
+    SceneRoles.restore(data, selectedCharacterIds(), true);
     updateActiveCharacterLabel();
     Settings.updateApiStatus();
     updateModelUI();
@@ -306,7 +312,7 @@ const Workbench = (() => {
     if (!recipe) return;
     if (Array.isArray(recipe.characterRows) && recipe.characterRows.length &&
         JSON.stringify(recipe.characterRows) !== JSON.stringify(SceneRoles.snapshot().characterRows) &&
-        confirm('这份配方含人物形态与服装。同步载入人物快照？取消则保留当前人物。')) {
+        confirm('这份配方含人物造型。同步载入人物快照？取消则保留当前人物。')) {
       SceneRoles.restore(recipe, Characters.characters().map(person => person.id));
     }
     reusedImagePrompt = null;

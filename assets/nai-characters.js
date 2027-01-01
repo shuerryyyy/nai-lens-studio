@@ -24,116 +24,198 @@ const Characters = (() => {
     return Object.keys(characterFieldLabels).map(key => character[key]?.trim()).filter(Boolean).join(', ');
   }
 
-  let looks = { forms: [], outfits: [] };
-  function editLooks(person = {}) {
-    looks = { forms: structuredClone(person.forms || []), outfits: structuredClone(person.outfits || []) };
-    $('lookEditor').open = false;
-    renderLooks();
+  const editorFields = {
+    name:'characterName',fullPrompt:'characterFullPrompt',negativePrompt:'characterNegativePrompt',
+    gender:'characterGender',hair:'characterHair',eyes:'characterEyes',skin:'characterSkin',body:'characterBody',
+    features:'characterFeatures',outfit:'characterOutfit',naturalAppearance:'characterNatural'
+  };
+  let initialFields = {};
+  function readFields() {
+    return Object.fromEntries(Object.entries(editorFields).map(([key,id])=>[key,$(id).value]));
   }
 
-  function renderLooks() {
-    const host = $('lookOptions');
-    host.replaceChildren();
-    for (const key of ['forms', 'outfits']) for (const item of looks[key]) {
-      const form = key === 'forms', label = form ? '形态' : '服装';
-      const group = document.createElement('div');
-      group.className = 'field';
-      group.innerHTML = '<b></b><input required><textarea></textarea><div class="archive-actions"><button type="button" class="secondary">复制方案</button><button type="button" class="danger-btn">删除方案</button></div>';
-      const name = group.querySelector('input'), text = group.querySelector('textarea');
-      group.firstChild.textContent = label;
-      name.value = item.name;
-      name.setAttribute('aria-label', label + '名称');
-      name.oninput = () => {
-        item.name = name.value;
-        if (form) for (const select of host.querySelectorAll('select')) {
-          const option = [...select.options].find(option => option.value === item.id);
-          if (option) option.text = item.name;
-        }
-      };
-      text.value = item.text;
-      text.required = form;
-      text.setAttribute('aria-label', label + '提示词');
-      text.oninput = () => { item.text = text.value; };
-      if (!form) {
-        const bind = document.createElement('select');
-        bind.setAttribute('aria-label','适用形态');
-        bind.add(new Option('通用服装',''));
-        for (const entry of looks.forms) bind.add(new Option(entry.name,entry.id));
-        bind.value = item.formId || '';
-        bind.onchange = () => { item.formId = bind.value; };
-        text.before(bind);
-      }
-      group.querySelector('.secondary').onclick = () => addLook(key, item);
-      group.querySelector('.danger-btn').onclick = () => {
-        if (form && looks.outfits.some(outfit => outfit.formId === item.id)) return toast('请先更改关联服装的适用形态');
-        if (!confirm('删除该' + label + '方案？保存人物后生效，原有图片快照保留。')) return;
-        looks[key] = looks[key].filter(entry => entry !== item);
-        renderLooks();
-      };
-      host.append(group);
+  function saveFromRow(row, key, selected) {
+    const person = characters().find(item => item.id === row.id);
+    if (!person) return toast('人物已失效，请重新选择');
+    const scope = {formId:row.formId || '',baseOnly:!row.formId};
+    const initial = key === 'forms' ? {text:row.text,roles:row.roles} : key === 'lookCombinations'
+      ? {formId:row.formId,styleIds:row.styleIds || [],outfitId:row.outfitId,text:row.text}
+      : {...scope, text:selected, ...(key === 'lookStyles' ? {part:'发型'} : {})};
+    openCharacterEditor(person.id);
+    Looks.add(key,null,initial,key === 'lookStyles' || key === 'outfits' ? row.text : '');
+  }
+
+  function imageKey(item) {
+    return item.transferId || Backup.withTransferId(item,'artwork',Backup.deviceId()).transferId;
+  }
+  function updateCover(person,id,images,card) {
+    const ref = Looks.formOf(person,id)?.coverRef;
+    const cover = ref && images.find(image => imageKey(image) === ref);
+    const img = card.querySelector('img');
+    if (img && images.length && img.dataset.artThumb !== String((cover || images[0]).id)) {
+      const next = img.cloneNode(false);
+      next.removeAttribute('src');
+      next.dataset.artThumb = (cover || images[0]).id;
+      img.replaceWith(next);
     }
   }
 
-  function addLook(key, source) {
-    const name = key === 'forms' ? '形态' : '服装';
-    looks[key].push({ text: '', ...source, id: makeId(), name: source ? source.name + ' 副本' : name + (looks[key].length + 1) });
-    renderLooks();
-    const field = [...$('lookOptions').querySelectorAll('input')][key === 'forms' ? looks.forms.length-1 : looks.forms.length+looks.outfits.length-1];
-    field.select();
-    field.focus();
+  let imageFilter = null;
+  function showLooks(person, inspector, images, selected) {
+    const article = inspector.querySelector('.character-card');
+    const prompt = article.querySelector('.character-prompt');
+    const negative = document.createElement('p');
+    negative.className = 'character-prompt';
+    prompt.after(negative);
+    const head = inspector.querySelector('.recipe-images-head');
+    const grid = inspector.querySelector('.recipe-images');
+    function filter(id) {
+      imageFilter = id;
+      const filtered = id === null ? images : images.filter(image => {
+        const rows = image.characterRows?.filter(r => r.id === person.id);
+        return rows?.length ? rows.some(r => (r.formId || '') === id) : !id;
+      });
+      head.querySelector('b').textContent = '立图 · ' + filtered.length;
+      grid.replaceChildren();
+      const form = Looks.formOf(person,id);
+      for (const item of filtered) {
+        const tile = document.createElement('div');
+        tile.className = 'look-tile';
+        tile.innerHTML = `<button type="button" class="recipe-image${SelectionTools.hasArtwork(item.id) ? ' selected' : ''}" data-image-id="${item.id}">${SelectionTools.selectionMark(item)}<img loading="lazy" decoding="async" data-art-thumb="${item.id}" alt="${escapeHTML(item.title || person.name)}"></button>`;
+        Library.bindImageAction(tile.firstChild,Number(item.id));
+        if (form && !SelectionTools.selectingImages) {
+          const cover = document.createElement('button');
+          cover.type = 'button';
+          cover.className = 'role-chip';
+          cover.textContent = form.coverRef && form.coverRef === imageKey(item) ? '✓ 形态封面' : '设为封面';
+          cover.onclick = () => {
+            try {
+              const list = characters(), current = list.find(p=>p.id===person.id);
+              const target = current && Looks.formOf(current,id);
+              if (!target) return toast('该形态已失效');
+              target.coverRef = imageKey(item);
+              current.updatedAt = Date.now();
+              saveCharacters(list);
+            } catch (e) { toast('保存失败：'+e.message); }
+          };
+          tile.append(cover);
+        }
+        grid.append(tile);
+      }
+    }
+    function preview(id) {
+      const labels = article.querySelector('.person-labels');
+      if (labels) {
+        labels.querySelector('.person-identities')?.remove();
+        const {roles} = SceneRoles.identity(person,Looks.formOf(person,id));
+        if (roles.length) {
+          const tags = document.createElement('div');
+          tags.className = 'person-identities';
+          tags.innerHTML = roles.map(name=>'<span>'+escapeHTML(name)+'</span>').join('');
+          labels.append(tags);
+        }
+      }
+      prompt.textContent = Looks.preferred(person,id).text || '还没有完整人物提示词';
+      const text = Looks.negative(person,id);
+      negative.hidden = !text;
+      negative.textContent = text ? '专属负面词：'+text : '';
+      updateCover(person,id,images,selected);
+    }
+    if (imageFilter && !Looks.formOf(person,imageFilter)) imageFilter = null;
+    if (person.forms?.length) {
+      const control = document.createElement('div');
+      control.className = 'import-form';
+      const title = document.createElement('span');
+      title.textContent = '导入形态';
+      control.append(title,Looks.importControl(person,preview));
+      article.querySelector('.person-summary').append(control);
+      head.after(Looks.buttons(person,filter,imageFilter,true));
+    }
+    preview(Looks.selectedForm(person));
+    filter(imageFilter);
   }
-  $('addForm').onclick = () => addLook('forms');
-  $('addOutfit').onclick = () => addLook('outfits');
-  $('lookOptions').addEventListener('invalid', () => { $('lookEditor').open = true; }, true);
 
   // Saved identities are matching metadata, never part of the character prompt.
-  const roleInput = $('characterRole');
-  let selectedRoles = new Set();
-  function showRoles() {
-    const host = $('characterRoles');
-    const names = new Set([...selectedRoles, ...SceneRoles.knownRoles().keys()]);
-    host.replaceChildren();
-    for (const name of names) {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'role-chip';
-      const show = () => {
-        const active = selectedRoles.has(name);
-        button.setAttribute('aria-pressed', String(active));
-        button.innerHTML = icon(active ? 'check' : 'plus') + escapeHTML(name);
-      };
-      button.onclick = () => {
-        if (!selectedRoles.delete(name)) selectedRoles.add(name);
+  function roleEditor(prefix) {
+    const shape = prefix === 'shape';
+    let manual = false;
+    function selectRole(name) {
+      const sex = SceneRoles.gender(name);
+      if (shape && sex) {
+        for (const alias of selectedRoles) {
+          if (SceneRoles.gender(alias) && SceneRoles.gender(alias) !== sex) selectedRoles.delete(alias);
+        }
+        selectedRoles = new Set([name,...selectedRoles]);
+      } else selectedRoles.add(name);
+    }
+    const roleInput = $(prefix+'Role');
+    let selectedRoles = new Set();
+    function showRoles() {
+      const host = $(prefix+'Roles');
+      const names = new Set([...selectedRoles,...(shape ? ['男生','女生'] : []), ...SceneRoles.knownRoles().keys()]);
+      host.replaceChildren();
+      for (const name of names) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'role-chip';
+        const show = () => {
+          const active = selectedRoles.has(name);
+          button.setAttribute('aria-pressed', String(active));
+          button.innerHTML = icon(active ? 'check' : 'plus') + escapeHTML(name);
+        };
+        button.onclick = () => {
+          if (!selectedRoles.delete(name)) selectRole(name);
+          if (SceneRoles.gender(name)) manual = true;
+          showRoles();
+        };
         show();
-      };
-      show();
-      host.append(button);
+        host.append(button);
+      }
     }
-  }
 
-  function addRole() {
-    const name = roleInput.value.trim();
-    if (!name) return true;
-    if (/[【】|]/.test(name)) {
-      roleInput.focus();
-      toast('请填写身份名称，避免使用【】和竖线');
-      return false;
+    function addRole() {
+      const name = roleInput.value.trim();
+      if (!name) return true;
+      if (/[【】|]/.test(name)) {
+        roleInput.focus();
+        toast('请填写身份名称，避免使用【】和竖线');
+        return false;
+      }
+      selectRole(name);
+      if (SceneRoles.gender(name)) manual = true;
+      roleInput.value = '';
+      showRoles();
+      return true;
     }
-    selectedRoles.add(name);
-    roleInput.value = '';
-    showRoles();
-    return true;
+    $(shape ? 'addShapeRole' : 'addCharacterRole').onclick = () => { addRole(); roleInput.focus(); };
+    roleInput.onkeydown = event => {
+      if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229) return;
+      event.preventDefault();
+      addRole();
+    };
+    return {
+      reset(names = []) {
+        manual = false;
+        selectedRoles = new Set(names);
+        roleInput.value = '';
+        showRoles();
+      },
+      sync(text) {
+        const sex = SceneRoles.gender(text);
+        if (!manual && sex && [...selectedRoles].some(name => SceneRoles.gender(name) && SceneRoles.gender(name) !== sex)) {
+          selectRole(sex);
+          showRoles();
+        }
+      },
+      get values() { return [...selectedRoles]; },
+      add:addRole, show:showRoles
+    };
   }
-  $('addCharacterRole').onclick = () => { addRole(); roleInput.focus(); };
-  roleInput.onkeydown = event => {
-    if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229) return;
-    event.preventDefault();
-    addRole();
-  };
+  const baseRoles = roleEditor('character'), shapeRoles = roleEditor('shape');
 
   function resetCharacterForm() {
-    selectedRoles.clear();
-    editLooks();
+    baseRoles.reset();
+    Looks.edit();
     $('characterForm').reset();
     $('characterEditId').value = '';
     $('characterFormTitle').textContent = '新增人物';
@@ -144,22 +226,11 @@ const Characters = (() => {
   function openCharacterEditor(id) {
     const character = characters().find(item => item.id === id);
     if (!character) return;
-    editLooks(character);
+    Looks.edit(character);
     $('characterEditId').value = character.id;
-    $('characterName').value = character.name || '';
-    selectedRoles = new Set(character.roles || []);
-    roleInput.value = '';
-    showRoles();
-    $('characterFullPrompt').value = character.fullPrompt || '';
-    $('characterNegativePrompt').value = character.negativePrompt || '';
-    $('characterGender').value = character.gender || '';
-    $('characterHair').value = character.hair || '';
-    $('characterEyes').value = character.eyes || '';
-    $('characterSkin').value = character.skin || '';
-    $('characterBody').value = character.body || '';
-    $('characterFeatures').value = character.features || '';
-    $('characterOutfit').value = character.outfit || '';
-    $('characterNatural').value = character.naturalAppearance || '';
+    for (const [key,field] of Object.entries(editorFields)) $(field).value = character[key] || '';
+    initialFields = readFields();
+    baseRoles.reset(character.roles);
     $('characterTags').value = (character.tags || []).join(', ');
     $('characterFormTitle').textContent = '修改人物';
     $('saveCharacterBtn').querySelector('span').textContent = '保存修改';
@@ -189,7 +260,7 @@ const Characters = (() => {
     }
     updateSortIcon($('characterSort'));
     const list = sortLibraryRecords(people.filter(character => !Backup.workspace || Backup.workspace.includes('characters', character)).filter(character => !query || [
-      character.name, character.fullPrompt, character.gender, character.hair, character.eyes,
+      character.name, ...(character.forms || []).flatMap(f=>[f.name,f.text,...(f.roles || [])]), character.fullPrompt, character.gender, character.hair, character.eyes,
       character.skin, character.body, character.features, character.outfit,
       character.naturalAppearance, character.negativePrompt, character.sourceUrl, ...(character.tags || []), ...(character.roles || [])
     ].join(' ').toLowerCase().includes(query)), $('characterSort').value);
@@ -208,8 +279,10 @@ const Characters = (() => {
     listElement.innerHTML = list.map(person => {
       const images = groups.get('id:' + person.id);
       const id = escapeHTML(person.id);
+      const ref = Looks.formOf(person,Looks.selectedForm(person))?.coverRef;
+      const chosen = ref && images.find(item=>imageKey(item) === ref);
       const cover = images.length
-        ? `<img class="recipe-cover" loading="lazy" decoding="async" data-art-thumb="${images[0].id}" alt="${escapeHTML(person.name)}">`
+        ? `<img class="recipe-cover" loading="lazy" decoding="async" data-art-thumb="${(chosen || images[0]).id}" alt="${escapeHTML(person.name)}">`
         : '<div class="recipe-cover empty-cover">暂无立图</div>';
       const selected = SelectionTools.hasRecord('characters', person.id);
       const attributes = selectingPeople ? `aria-pressed="${selected}"` : 'aria-controls="characterInspector" aria-expanded="false"';
@@ -235,16 +308,24 @@ const Characters = (() => {
       if (!selected) return;
       const character = list.find(person => String(person.id) === expandedCharacterId);
       const images = groups.get('id:' + character.id);
-      const thumbs = images.map(item => `<button type="button" class="recipe-image${SelectionTools.hasArtwork(item.id) ? ' selected' : ''}" data-image-id="${item.id}">${SelectionTools.selectionMark(item)}<img loading="lazy" decoding="async" data-art-thumb="${item.id}" alt="${escapeHTML(item.title || character.name)}"></button>`).join('');
       inspector.setAttribute('aria-label', character.name);
       inspector.innerHTML = characterDetailCard(character) + `<div class="recipe-images-head"><b>立图 · ${images.length}</b></div>
-        <div class="recipe-images${SelectionTools.selectingImages ? ' selection-mode' : ''}">${thumbs}</div>`;
+        <div class="recipe-images${SelectionTools.selectingImages ? ' selection-mode' : ''}"></div>`;
       if (matchMedia('(max-width:1100px)').matches) selected.closest('.word-gallery-card').after(inspector);
-      inspector.querySelectorAll('[data-image-id]').forEach(button => Library.bindImageAction(button, Number(button.dataset.imageId)));
+      showLooks(character, inspector, images, selected);
       bindCharacterActions(inspector);
+    }
+    if (selectingPeople) {
+      const byId = new Map(list.map(person=>[person.id,person]));
+      for (const card of cards) {
+        const person = byId.get(card.dataset.personCard);
+        if (person?.forms?.length && SelectionTools.hasRecord('characters',person.id))
+          card.after(Looks.buttons(person,id=>updateCover(person,id,groups.get('id:'+person.id),card)));
+      }
     }
     cards.forEach(card => card.onclick = () => {
       if (selectingPeople) return SelectionTools.toggleAuthorSelection('characters', card.dataset.personCard);
+      imageFilter = null;
       expandedCharacterId = expandedCharacterId === card.dataset.personCard ? '' : card.dataset.personCard;
       showPerson();
     });
@@ -254,14 +335,17 @@ const Characters = (() => {
 
   function characterDetailCard(character) {
     const prompt = characterPrompt(character);
-    return `<article class="character-card">${extraCardTags(character)}${character.roles?.length ? '<div class="person-identities">' + character.roles.map(name => '<span>' + escapeHTML(name) + '</span>').join('') + '</div>' : ''}<p class="character-prompt">${escapeHTML(prompt || '还没有完整人物提示词')}</p>${character.negativePrompt ? `<p class="character-prompt">专属负面词：${escapeHTML(character.negativePrompt)}</p>` : ''}<div class="character-actions"><button class="secondary" data-character-copy="${escapeHTML(character.id)}" type="button">复制完整描述</button><button class="icon-btn" type="button" data-character-front="${escapeHTML(character.id)}" aria-label="移到最前">${icon('arrow-up-to-line')}</button><button class="icon-btn${character.favorite ? ' favorite-active' : ''}" data-character-favorite="${escapeHTML(character.id)}" type="button" aria-label="${character.favorite ? '取消收藏' : '收藏'}${escapeHTML(character.name)}" aria-pressed="${Boolean(character.favorite)}">${icon('star')}</button><button class="secondary" data-character-edit="${escapeHTML(character.id)}" type="button">修改</button><button class="secondary" type="button" data-character-details aria-expanded="false" aria-controls="character-fields-${escapeHTML(character.id)}">查看并复制分类资料</button><button class="danger-btn" data-character-delete="${escapeHTML(character.id)}" type="button">删除</button></div><div class="character-details" id="character-fields-${escapeHTML(character.id)}" hidden><div class="character-fields">${Object.keys(characterFieldLabels).map(key => characterDetailHTML(character, key)).join('')}</div></div></article>`;
+    const labels = extraCardTags(character);
+    const summary = labels || character.roles?.length || character.forms?.length
+      ? `<div class="person-summary"><div class="person-labels">${labels}</div></div>` : '';
+    return `<article class="character-card">${summary}<p class="character-prompt">${escapeHTML(prompt || '还没有完整人物提示词')}</p><div class="character-actions"><button class="secondary" data-character-copy="${escapeHTML(character.id)}" type="button">复制完整描述</button><button class="icon-btn" type="button" data-character-front="${escapeHTML(character.id)}" aria-label="移到最前">${icon('arrow-up-to-line')}</button><button class="icon-btn${character.favorite ? ' favorite-active' : ''}" data-character-favorite="${escapeHTML(character.id)}" type="button" aria-label="${character.favorite ? '取消收藏' : '收藏'}${escapeHTML(character.name)}" aria-pressed="${Boolean(character.favorite)}">${icon('star')}</button><button class="secondary" data-character-edit="${escapeHTML(character.id)}" type="button">修改</button><button class="secondary" type="button" data-character-details aria-expanded="false" aria-controls="character-fields-${escapeHTML(character.id)}">查看并复制分类资料</button><button class="danger-btn" data-character-delete="${escapeHTML(character.id)}" type="button">删除</button></div><div class="character-details" id="character-fields-${escapeHTML(character.id)}" hidden><div class="character-fields">${Object.keys(characterFieldLabels).map(key => characterDetailHTML(character, key)).join('')}</div></div></article>`;
   }
 
   function bindCharacterActions(listElement) {
     listElement.querySelectorAll('[data-character-use]').forEach(button => button.onclick = () => useCharacter(button.dataset.characterUse, button.dataset.mode));
     listElement.querySelectorAll('[data-character-copy]').forEach(button => button.onclick = () => {
       const character = characters().find(item => item.id === button.dataset.characterCopy);
-      copyText(characterPrompt(character || {}), button, '已复制完整人物提示词');
+      copyText(character ? Looks.preferred(character).text : '', button, '已复制完整人物提示词');
     });
     listElement.querySelectorAll('[data-character-field]').forEach(button => button.onclick = () => {
       const character = characters().find(item => item.id === button.dataset.characterId);
@@ -296,25 +380,21 @@ const Characters = (() => {
   $('characterForm').onsubmit = event => {
     try {
       event.preventDefault();
-      if (!addRole()) return;
+      if (!baseRoles.add()) return;
       const list = characters();
       const editId = $('characterEditId').value;
       const old = list.find(item => item.id === editId);
       if (editId && !old) return toast('人物已删除，请重新打开编辑器');
-      if (looks.forms.some(item => !item.text.trim()) || [...looks.forms, ...looks.outfits].some(item => !item.name.trim()))
-        return toast('请填写方案名称和形态外貌');
-      const character = {
-        ...old, ...looks,
-        id: editId || makeId(), name: $('characterName').value.trim(),
-        roles: [...selectedRoles],
-        fullPrompt: $('characterFullPrompt').value.trim(), gender: $('characterGender').value.trim(),
-        negativePrompt: $('characterNegativePrompt').value.trim(),
-        hair: $('characterHair').value.trim(), eyes: $('characterEyes').value.trim(),
-        skin: $('characterSkin').value.trim(), body: $('characterBody').value.trim(),
-        features: $('characterFeatures').value.trim(), outfit: $('characterOutfit').value.trim(),
-        naturalAppearance: $('characterNatural').value.trim(), tags: splitTags($('characterTags').value),
-        favorite: Boolean(old?.favorite), createdAt: old?.createdAt || Date.now(), updatedAt: Date.now()
-      };
+      const character = old ? {...old} : {id:makeId(),favorite:false,createdAt:Date.now()};
+      // Editing just a form must preserve the original prompt, line endings,
+      // tags and optional fields byte-for-byte, including imported metadata.
+      for (const [key,value] of Object.entries(readFields())) {
+        if (!old || initialFields[key] !== value) character[key] = value.trim();
+      }
+      if (!old || $('characterTags').value !== old.tags.join(', ')) character.tags = splitTags($('characterTags').value);
+      if (!old || JSON.stringify(old.roles || []) !== JSON.stringify(baseRoles.values)) character.roles = baseRoles.values;
+      Object.assign(character,Looks.collect(character));
+      character.updatedAt = Date.now();
       if (old) list.splice(list.findIndex(item => item.id === editId), 1, character);
       else list.unshift(character);
       saveCharacters(list);
@@ -327,7 +407,7 @@ const Characters = (() => {
 
   $('newCharacterBtn').onclick = () => {
     if ($('characterEditId').value) resetCharacterForm();
-    showRoles();
+    baseRoles.show();
     openLibraryEditor('characterEditorDialog', 'characterName');
   };
   $('cancelCharacterEdit').onclick = () => { resetCharacterForm(); closeDialog('characterEditorDialog'); };
@@ -354,10 +434,10 @@ const Characters = (() => {
     return inferredArtworkCharacterIds(item).map(id => characters().find(character => character.id === id)?.name).filter(Boolean);
   }
 
-  function collapseCharacter() { expandedCharacterId = ''; }
+  function collapseCharacter() { expandedCharacterId = ''; imageFilter = null; }
 
   return Object.freeze({
-    collapseCharacter, useCharacter, characterPrompt, renderCharacters, characters,
+    baseRoles, shapeRoles, readFields, saveFromRow, collapseCharacter, useCharacter, characterPrompt, renderCharacters, characters,
     inferredArtworkCharacterIds, saveCharacters, artworkCharacterNames, characterFieldLabels,
   });
 })();

@@ -36,17 +36,31 @@ const StudioStorage = (() => {
       if (key in result && typeof result[key] !== 'string') result[key] = String(result[key] ?? '');
     }
     result.tags = Array.isArray(record.tags) ? record.tags.filter(tag => typeof tag === 'string') : splitTags(record.tags);
-    if (type === 'character') for (const key of ['forms', 'outfits']) {
+    if (type === 'character') for (const key of ['forms', 'outfits', 'lookStyles', 'lookCombinations']) {
       if (!(key in record)) continue;
       const items = record[key];
       if (!Array.isArray(items) || items.some(item => !item || typeof item.id !== 'string' || !item.id ||
-          typeof item.name !== 'string' || typeof item.text !== 'string') ||
+          typeof item.name !== 'string' || typeof item.text !== 'string' ||
+          (key === 'forms' && (item.negativePrompt != null && typeof item.negativePrompt !== 'string' || item.inherit != null && !Array.isArray(item.inherit))) ||
+          (key === 'lookStyles' && (typeof item.replace !== 'string' || !Looks.parts.includes(item.part))) ||
+          (key === 'lookCombinations' && !Array.isArray(item.styleIds))) ||
           new Set(items.map(item => item.id)).size !== items.length) throw new Error('人物方案编号或内容无效');
     }
-    if (type === 'character' && 'roles' in record) {
-      if (Array.isArray(record.roles)) {
-        result.roles = [...new Set(record.roles.filter(name => typeof name === 'string' && name.trim() && !/[【】|\r\n]/.test(name)).map(name => name.trim()))];
-      } else delete result.roles;
+    if (type === 'character') {
+      const normalizeRoles = item => {
+        if (!('roles' in item)) return item;
+        const copy = {...item};
+        if (Array.isArray(item.roles)) {
+          copy.roles = [...new Set(item.roles.filter(name => typeof name === 'string' && name.trim() && !/[【】|\r\n]/.test(name)).map(name => name.trim()))];
+        } else delete copy.roles;
+        return copy;
+      };
+      if ('roles' in record) {
+        const {roles} = normalizeRoles(record);
+        if (roles) result.roles = roles;
+        else delete result.roles;
+      }
+      if (record.forms) result.forms = record.forms.map(normalizeRoles);
     }
     if (Array.isArray(record.characterIds)) result.characterIds = record.characterIds.map(String);
     if (Array.isArray(record.exampleWordIds)) result.exampleWordIds = record.exampleWordIds.map(String);
@@ -197,7 +211,7 @@ const StudioStorage = (() => {
     if (!Array.isArray(pending.changes)) throw new Error('恢复日志格式不支持，已保留原数据');
     for (const { key, before, written } of pending.changes) {
       const value = localStorage.getItem(key);
-      if (![WORDS_KEY, CHARACTERS_KEY].includes(key) || (value !== before && value !== written))
+      if (![WORDS_KEY, CHARACTERS_KEY, SceneRoles.aliasKey].includes(key) || (value !== before && value !== written))
         throw new Error('上次恢复中断，资料已发生变化。已保留恢复日志，请先备份并检查资料。');
     }
     for (const { key, before, written } of pending.changes) {

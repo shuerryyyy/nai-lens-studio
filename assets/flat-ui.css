@@ -435,6 +435,45 @@ html[data-theme] .image-tag-editor {background:var(--input);border:0;border-radi
   #recipeAuthorBatchBar button,#wordAuthorBatchBar button {min-height:44px}
 }
 
+/* Keep the word selection actions together, even on a narrow phone. */
+#wordAuthorBatchBar .batch-bar {flex-wrap:nowrap;gap:0;padding:3px 5px;overflow-x:auto}
+#wordAuthorBatchBar .batch-bar span {width:auto;white-space:nowrap;flex:none;padding-inline:3px}
+#wordAuthorBatchBar .batch-bar button {min-width:28px;flex-shrink:1;padding:0}
+#wordAuthorBatchBar [data-word-batch-delete] {position:relative;margin-left:4px}
+#wordAuthorBatchBar [data-word-batch-delete]::before {content:"";position:absolute;left:-3px;height:16px;border-left:1px solid var(--line)}
+#wordAuthorBatchBar [data-words-action] .icon {width:18px;height:18px}
+
+/* Quiet read-only labels beside the form used for the next import. */
+#characterInspector .person-summary,
+#characterInspector .person-labels,
+#characterInspector .import-form {display:flex;align-items:center;min-width:0;gap:6px}
+#characterInspector .person-summary {gap:10px}
+#characterInspector .person-labels {overflow-x:auto;overscroll-behavior-inline:contain;scrollbar-width:thin}
+#characterInspector .person-labels:empty,
+#characterInspector .character-prompt[hidden] {display:none}
+#characterInspector .person-labels :is(.chips,.person-identities) {margin:0;gap:4px;flex:none;flex-wrap:nowrap}
+#characterInspector .person-labels span {font-size:11px;line-height:16px;white-space:nowrap;min-height:0;padding:2px 5px;border-radius:2px}
+#characterInspector .import-form {flex:none;max-width:100%;gap:7px}
+#characterInspector .person-labels:not(:empty)+.import-form::before {content:"";height:16px;border-left:1px solid var(--line);margin-right:3px}
+#characterInspector .import-form>span {font-size:12px;color:var(--muted);white-space:nowrap}
+:is(#characterInspector,.row-tools) .import-form .look-buttons {flex-wrap:nowrap;gap:0;margin:0;overflow-x:auto;scrollbar-width:thin}
+:is(#characterInspector,.row-tools) .import-form .role-chip {flex:none;min-width:49px;min-height:30px;gap:3px;padding:0 5px;white-space:nowrap;border-radius:0;color:var(--muted)}
+:is(#characterInspector,.row-tools) .import-form .role-chip:first-child {border-radius:3px 0 0 3px}
+:is(#characterInspector,.row-tools) .import-form .role-chip:last-child {border-radius:0 3px 3px 0}
+:is(#characterInspector,.row-tools) .import-form .role-chip[aria-pressed=true] {background-color:color-mix(in srgb,var(--signal) 14%,var(--bg));color:var(--signal);font-weight:600}
+:is(#characterInspector,.row-tools) .import-form .role-chip:focus-visible {outline-offset:-2px}
+@media(hover:hover) {
+  :is(#characterInspector,.row-tools) .import-form .role-chip:hover {color:var(--ink);background-color:var(--lift)}
+}
+:is(#characterInspector,.row-tools) .import-form select {font-size:13px;min-height:32px;width:auto;max-width:9em;padding:4px 7px}
+#characterInspector .person-summary+.character-prompt {margin-top:6px}
+@media(max-width:760px),(pointer:coarse) {
+  :is(#characterInspector,.row-tools) .import-form .role-chip {min-height:44px;background-clip:padding-box;border-block:7px solid transparent}
+  :is(#characterInspector,.row-tools) .import-form select {min-height:40px;font-size:16px;max-width:8em}
+  #characterInspector .person-summary {gap:6px}
+  #characterInspector .person-summary:has(.import-form)+.character-prompt {margin-top:2px}
+}
+
 /* Browse first: the word editor opens on demand. */
 #view-words .word-layout { display:block; }
 #wordEditorDialog { inset:0 0 0 auto; margin:0; width:min(480px,100vw); max-width:100vw; height:100dvh; max-height:100dvh; padding:0; overflow:auto; background:var(--bg); }
@@ -564,8 +603,8 @@ body:not(.select-export) .main:has(#view-words.active)>.topbar {position:static}
   .character-quick {flex-direction:column}
   #characterList:not(.selection-mode) .recipe-card-meta {height:68px}
 }
-#characterEditorDialog .character-form {position:static;max-height:none;overflow:visible;border:0;padding:24px}
-#characterEditorDialog .section-head {align-items:center}
+:is(#characterEditorDialog,#shapeDialog) .character-form {position:static;max-height:none;overflow:visible;border:0;padding:24px}
+:is(#characterEditorDialog,#shapeDialog) .section-head {align-items:center}
 
 /* Keep generation reachable above the safe area and mobile navigation. */
 #generateBtn {flex:none;font-weight:600}
@@ -621,7 +660,7 @@ body:not(.select-export) .main:has(#view-words.active)>.topbar {position:static}
   dialog[open] #toast {bottom:calc(100dvh - var(--nai-viewport-height,100dvh) - var(--nai-viewport-top,0px) + 76px);max-height:40%;overflow:hidden;overflow-wrap:anywhere}
   [data-keyboard-open=true] #generationDock {bottom:calc(100dvh - var(--nai-viewport-height,100dvh) - var(--nai-viewport-top,0px) + 6px)}
 
-  :is(#recipeDialog,#wordEditorDialog,#characterEditorDialog) {
+  :is(#recipeDialog,#wordEditorDialog,#characterEditorDialog,#shapeDialog) {
     --visible-height:calc(var(--nai-viewport-height,100dvh) - var(--safe-top,0px) - var(--safe-bottom,0px));
     --editor-gap:clamp(8px,calc(var(--visible-height) * .08),60px);
     --editor-limit:calc(var(--visible-height) - 2 * var(--editor-gap));
@@ -629,23 +668,23 @@ body:not(.select-export) .main:has(#view-words.active)>.topbar {position:static}
     width:min(92vw,460px);height:auto;max-height:var(--editor-limit);
     margin:var(--editor-gap) auto 0;padding:0;overflow:hidden;
   }
-  [data-keyboard-open=true] :is(#recipeDialog,#wordEditorDialog,#characterEditorDialog) {--editor-gap:8px}
-  :is(#recipeDialog,#wordEditorDialog,#characterEditorDialog) form:is(.dialog-inner,.word-form,.character-form) {
+  [data-keyboard-open=true] :is(#recipeDialog,#wordEditorDialog,#characterEditorDialog,#shapeDialog) {--editor-gap:8px}
+  :is(#recipeDialog,#wordEditorDialog,#characterEditorDialog,#shapeDialog) form:is(.dialog-inner,.word-form,.character-form) {
     display:grid;grid-template-rows:auto minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr);
     max-height:calc(var(--editor-limit) - 2px);padding:0;margin:0;border:0;
   }
   .editor-scroll {min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:0 15px 14px;scroll-padding-block:10px}
   .editor-scroll :is(input,textarea,select) {scroll-margin-block:6px}
-  :is(#recipeDialog,#wordEditorDialog,#characterEditorDialog) :is(.section-head,.dialog-head) {position:static;background:var(--bg);display:flex;align-items:center;margin:0;padding:4px 15px;min-height:48px;border-bottom:1px solid var(--line)}
+  :is(#recipeDialog,#wordEditorDialog,#characterEditorDialog,#shapeDialog) :is(.section-head,.dialog-head) {position:static;background:var(--bg);display:flex;align-items:center;margin:0;padding:4px 15px;min-height:48px;border-bottom:1px solid var(--line)}
   #recipeDialog .dialog-head>div {display:flex;align-items:center}
-  :is(#recipeDialog,#wordEditorDialog,#characterEditorDialog) h2 {font-size:17px}
-  :is(#recipeDialog,#wordEditorDialog,#characterEditorDialog) .field {margin-top:12px;min-width:0}
-  :is(#recipeDialog,#wordEditorDialog,#characterEditorDialog) .field-top {margin:0;min-height:28px}
-  :is(#recipeDialog,#wordEditorDialog,#characterEditorDialog) :is(input:not([type=checkbox]),select,textarea) {padding:8px 9px;min-height:39px;line-height:1.4}
-  :is(#recipeDialog,#wordEditorDialog,#characterEditorDialog) textarea {height:76px}
-  :is(#recipeDialog,#wordEditorDialog,#characterEditorDialog) .row-2 {grid-template-columns:repeat(2,minmax(0,1fr));gap:0 10px}
-  :is(#recipeDialog,#wordEditorDialog,#characterEditorDialog) :is(.dialog-actions,.form-actions) {position:static;margin:0;padding:8px 15px;display:flex;flex-direction:row;gap:8px;background:var(--bg);border-top:1px solid var(--line)}
-  :is(#recipeDialog,#wordEditorDialog,#characterEditorDialog) :is(.dialog-actions,.form-actions) button {flex:1;min-height:42px;padding:8px}
+  :is(#recipeDialog,#wordEditorDialog,#characterEditorDialog,#shapeDialog) h2 {font-size:17px}
+  :is(#recipeDialog,#wordEditorDialog,#characterEditorDialog,#shapeDialog) .field {margin-top:12px;min-width:0}
+  :is(#recipeDialog,#wordEditorDialog,#characterEditorDialog,#shapeDialog) .field-top {margin:0;min-height:28px}
+  :is(#recipeDialog,#wordEditorDialog,#characterEditorDialog,#shapeDialog) :is(input:not([type=checkbox]),select,textarea) {padding:8px 9px;min-height:39px;line-height:1.4}
+  :is(#recipeDialog,#wordEditorDialog,#characterEditorDialog,#shapeDialog) textarea {height:76px}
+  :is(#recipeDialog,#wordEditorDialog,#characterEditorDialog,#shapeDialog) .row-2 {grid-template-columns:repeat(2,minmax(0,1fr));gap:0 10px}
+  :is(#recipeDialog,#wordEditorDialog,#characterEditorDialog,#shapeDialog) :is(.dialog-actions,.form-actions) {position:static;margin:0;padding:8px 15px;display:flex;flex-direction:row;gap:8px;background:var(--bg);border-top:1px solid var(--line)}
+  :is(#recipeDialog,#wordEditorDialog,#characterEditorDialog,#shapeDialog) :is(.dialog-actions,.form-actions) button {flex:1;min-height:42px;padding:8px}
 }
 
 /* Touch highlight belongs to the browser, independent of the current theme. */
@@ -784,6 +823,9 @@ body:not(.select-export) .main:has(#view-words.active)>.topbar {position:static}
 }
 
 /* Reuse the regular library layout and navigation while choosing an export. */
+body:not(.select-export) #exportWordResults {display:none}
+#exportWordResults[aria-pressed=true] {color:var(--signal);background:var(--lift)}
+#exportWordResults:disabled {opacity:.4}
 .select-export .top-title,.select-export .top-actions,
 .select-export :is([data-folder-move],[data-folder-create],.folder-heading>.flat-tool,.word-actions,.card-use,
 #recipeMultiSelectBtn,#librarySelectBtn,#wordMultiSelectBtn,#galleryNewRecipeBtn,#galleryImportBtn,
@@ -911,11 +953,11 @@ html:has(#imageZoom[open]),body:has(#imageZoom[open]) .app {overflow:hidden;over
 #builtinPlaceholders b {flex:none;color:var(--ink);font-weight:500}
 .role-fields {margin-top:18px}
 .role-entry {position:relative;display:flex;align-items:center;margin-top:6px}
-#characterRole {padding-right:46px}
-#addCharacterRole {position:absolute;right:3px}
+:is(#characterRole,#shapeRole) {padding-right:46px}
+:is(#addCharacterRole,#addShapeRole) {position:absolute;right:3px}
 .role-options,.role-actions,.row-tools,.person-identities {display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0}
-#characterRoles:not(:empty),#wordRoles:not(:empty) {margin-top:9px}
-#characterRoles,#roleSuggestions {max-height:128px;overflow:auto;padding:2px;align-content:flex-start}
+#characterRoles:not(:empty),#shapeRoles:not(:empty),#wordRoles:not(:empty) {margin-top:9px}
+#characterRoles,#shapeRoles,#roleSuggestions {max-height:128px;overflow:auto;padding:2px;align-content:flex-start}
 .role-actions button:not(.flat-tool),.role-chip,.row-title,#slotChoices button {
   display:inline-flex;align-items:center;justify-content:center;gap:6px;font-size:13px;cursor:pointer;line-height:1.5;
   color:var(--muted);background:none;border:0;border-radius:var(--control-radius);padding:6px 8px;min-height:34px;
@@ -960,6 +1002,11 @@ html:has(#imageZoom[open]),body:has(#imageZoom[open]) .app {overflow:hidden;over
 .person-row+.person-row {margin-top:14px}
 .row-tools {flex-wrap:nowrap;gap:3px;margin-bottom:4px}
 .row-title {color:var(--ink);flex:1;justify-content:flex-start;min-width:0;padding-left:0;font-weight:500}
+.row-tools:has(.row-form) .row-title {flex:0 1 auto;min-width:3.3em;max-width:32%;padding-right:4px}
+.row-tools .row-form {display:flex;min-width:0;margin-right:auto;align-items:center}
+:is(#characterInspector,.row-tools) .row-form.import-form select {min-width:0;max-width:min(9em,100%);padding-inline:4px}
+:is(#characterInspector,.row-tools) .row-form.import-form .role-chip {min-width:36px;padding-inline:5px}
+.row-tools:has(.row-form) .row-role {max-width:18%;margin-inline:3px;padding-inline:5px}
 .row-title span,.row-role {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .row-title .icon {flex:none;color:var(--muted);width:14px;height:14px}
 .row-title[aria-expanded=true] .icon {transform:rotate(90deg)}
@@ -979,10 +1026,10 @@ html:has(#imageZoom[open]),body:has(#imageZoom[open]) .app {overflow:hidden;over
   #placeholderList>div {gap:3px;grid-template-columns:minmax(0,1fr) 16px minmax(0,1fr) auto auto}
   #placeholderActions button {flex:1}
   #wordEditorDialog #wordSingleFields:has(#roleTools:not([hidden])) textarea {height:132px}
-  #characterEditorDialog #characterRole {padding-right:44px}
-  #characterRoles,#roleSuggestions {max-height:112px}
+  :is(#characterEditorDialog,#shapeDialog) .role-entry input {padding-right:44px}
+  #characterRoles,#shapeRoles,#roleSuggestions {max-height:112px}
   .row-tools,#sceneAssignments {gap:0}
-  .row-tools .flat-tool.icon-btn,#addCharacterRole {min-width:36px;width:36px;flex-basis:36px;height:40px;min-height:40px}
+  .row-tools .flat-tool.icon-btn,:is(#addCharacterRole,#addShapeRole) {min-width:36px;width:36px;flex-basis:36px;height:40px;min-height:40px}
   .row-role {max-width:26%;padding:5px 7px}
   #sceneChips {font-size:16px}
   .role-actions button:not(.flat-tool),.role-options button {min-height:36px}
@@ -1001,3 +1048,75 @@ html:has(#imageZoom[open]),body:has(#imageZoom[open]) .app {overflow:hidden;over
 #trashList { max-height:40dvh; overflow:auto; }
 #trashList label { display:flex; align-items:center; gap:10px; min-height:44px; overflow-wrap:anywhere; }
 #trashList input { width:20px; flex:none; }
+
+/* Character forms use the same low-contrast controls as role chips. */
+.look-buttons {display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0;margin-block:8px}
+.look-buttons[hidden],.look-fields label[hidden] {display:none}
+.look-buttons .role-chip {white-space:normal;overflow-wrap:anywhere;line-height:1.35;min-height:34px;min-width:0;max-width:100%}
+.look-buttons .role-chip[aria-pressed=true]::before {content:"✓";flex:none}
+.look-toggle {display:block;width:100%;text-align:left;padding:3px 0;background:transparent;border:0;color:var(--ink);min-height:44px}
+.look-toggle b::before {content:"▸ ";color:var(--muted)}
+.look-toggle[aria-expanded=true] b::before {content:"▾ "}
+#pickerList .look-buttons {grid-column:1/-1;margin:0 0 6px}
+#pickerList .picker-check+.look-buttons {padding-inline:4px}
+#characterList .word-gallery-card>.look-buttons {gap:4px}
+#characterList .word-gallery-card>.look-buttons button {padding:5px 7px}
+#characterEditorDialog:has(+ #shapeDialog[open]) {visibility:hidden}
+#characterEditorDialog:has(+ #shapeDialog[open])::backdrop {background:transparent}
+:is(#characterEditorDialog,#shapeDialog) .form-switch {display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px;margin-bottom:5px}
+.form-switch>label,.form-switch>.mini-action {white-space:nowrap;margin:0}
+.form-switch>.mini-action {padding-inline:2px;color:var(--signal)}
+.form-tabs {position:relative;display:flex;align-items:center;gap:5px;min-width:0;overflow-x:auto;overscroll-behavior-inline:contain;scrollbar-width:thin}
+.form-tabs button.role-chip {flex:none;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.form-tabs button:first-child {margin-inline-start:auto}
+.form-tabs button[aria-pressed=true]::before {content:"✓ "}
+#shapeTitle {margin-right:auto}
+#shapeActions:not([hidden]) {display:flex;align-items:center;gap:4px}
+#shapeActions::after {content:"";height:18px;border-right:1px solid var(--line);margin-left:4px}
+#shapeDialog .section-head {gap:8px}
+#shapeActions .flat-tool {width:40px;height:40px;flex-basis:40px}
+#shapeActions #deleteShape {color:var(--danger)}
+@media (max-width:760px) {
+  #shapeActions .flat-tool,#shapeDialog #closeShape {width:44px;height:44px;flex-basis:44px}
+}
+#shapeFields .shape-wide {grid-column:1/-1}
+#shapeLinks summary,#lookOptions summary {font-size:13px;font-weight:600;cursor:pointer;line-height:38px}
+#shapeLinks:empty {display:none}
+#shapeLinks {margin-top:14px;border-top:1px solid var(--line);padding-top:6px}
+#shapeLinks summary small {margin-left:6px;font-size:12px;font-weight:400;color:var(--muted)}
+#shapeLinks p {margin:0 0 6px;color:var(--muted);font-size:13px;line-height:1.6}
+.shape-link-options {display:flex;flex-wrap:wrap;gap:0 16px}
+#shapeLinks label.check {display:inline-flex;align-items:center;gap:6px;min-height:40px;margin:0;cursor:pointer;font-size:13px;color:var(--muted)}
+#shapeLinks label.check:has(:checked) {color:var(--signal)}
+#shapeLinks input {margin:0;width:16px;height:16px;min-height:0;flex:none;accent-color:var(--signal);cursor:pointer}
+@media (max-width:760px) {
+  #shapeLinks label.check {min-height:44px}
+}
+#shapeDialog #shapePrompt {min-height:108px}
+#shapeDialog .field-top .check {margin:0;align-items:center;color:var(--muted);font-size:12px;font-weight:400}
+#shapeDialog .field-top .check input {width:16px;height:16px;margin:0}
+#closeShape {width:40px;height:40px;font-size:20px;color:var(--muted)}
+#shapeDialog #shapeFields label {margin:0}
+#shapeDialog .shape-note {color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+#lookActions {justify-content:flex-end}
+#lookOptions .look-fields {display:grid;gap:8px;grid-template-columns:minmax(0,1fr);padding:10px 12px;border-left:2px solid var(--signal);background:var(--lift)}
+#lookOptions label {display:grid;gap:5px;color:var(--muted);font-size:13px;min-width:0;overflow-wrap:anywhere}
+#lookOptions :is(input:not([type=checkbox]),textarea,select) {display:block;width:100%;min-width:0;background:var(--bg);color:var(--ink)}
+#lookOptions details label {display:flex;align-items:center;min-height:36px}
+#lookOptions input[type=checkbox] {width:18px;height:18px}
+#lookOptions .archive-actions {margin:0}
+#lookOptions .archive-actions button,#lookActions button {flex:1;padding-inline:5px}
+.look-tile {min-width:0;display:grid;align-content:start;gap:4px}
+.look-tile .recipe-image {width:100%}
+.look-tile .role-chip {justify-content:center;white-space:normal;line-height:1.3;padding:5px}
+.row-tools .look-warning {color:var(--danger);background:var(--input)}
+.person-row .look-controls {gap:6px;margin:6px 0}
+.person-row .look-controls select {flex:1 1 108px;padding-inline:8px;font-size:14px}
+@media(max-width:760px),(pointer:coarse) {
+  .look-buttons .role-chip,.form-switch button,.form-tabs button.role-chip,#shapeLinks summary,.look-tile .role-chip {min-height:44px}
+  .look-buttons .role-chip {padding:7px 10px}
+  #lookOptions :is(input:not([type=checkbox]),textarea,select),.person-row .look-controls select {font-size:16px}
+  .form-tabs {scrollbar-width:none}
+  .form-tabs button.role-chip {padding-inline:8px}
+  #shapeDialog .field-top .check {min-height:40px}
+}

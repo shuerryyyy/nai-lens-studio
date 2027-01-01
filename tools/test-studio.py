@@ -28,9 +28,10 @@ def faults(browser):
         return set.call(this, key, value);
       };
       let failed = false;
+      data.rolePlaceholders = [{text:'[example]', name:'主角', sex:''}];
       try {await BackupRestore.restoreBackupData(data);} catch {failed=true;}
       Storage.prototype.setItem = set;
-      return failed && !Characters.characters().length && !Words.words().length &&
+      return failed && !SceneRoles.readAliases().length && !Characters.characters().length && !Words.words().length &&
         !(await StudioStorage.journal()) && !(await StudioStorage.dbAll('artworks')).length;
     }''', fixture)
     print('PASS quota fault compensation')
@@ -116,6 +117,14 @@ def picker_and_sampling(browser):
         assert page.locator('#pickerList .picker-item').count() == 1
         page.click(f'[data-picker-mode="replace"][data-picker-id="{kind}-{word}"]')
         assert page.input_value(f'#{kind}Prompt') == content
+    page.click('#newRecipeBtn')
+    for kind, word, field in [('positive','p','recipePositive'), ('negative','n','recipeNegative')]:
+        page.fill('#' + field, '')
+        page.click(f'[data-recipe-pick="{kind}"]')
+        assert page.locator('#pickerList .picker-item').count() == 1
+        page.click(f'[data-picker-mode="replace"][data-picker-id="{kind}-{word}"]')
+        assert page.input_value('#' + field) == page.input_value(f'#{kind}Prompt')
+    page.click('[data-close-dialog="recipeDialog"]')
     page.fill('#tags', '旧图, 手动')
     page.click('[data-pick="scene"]')
     page.click('[data-picker-mode="append"][data-picker-id="scene-s"]')
@@ -214,12 +223,15 @@ def run(browser):
     print('PASS trash across reload, export, isolated import and six restores')
     assert target.evaluate("""() => {
       const [person] = Characters.characters();
-      person.forms = [{name:'A', id:'a', text:'blue_eyes'}, {name:'B',id:'b',text:'red_eyes'}];
+      person.roles = ['男生'];
+      person.forms = [{name:'A', id:'a', text:'blue_eyes',roles:['女生','主角']}, {name:'B',id:'b',text:'red_eyes'}];
+      localStorage.setItem(SceneRoles.aliasKey,JSON.stringify([{text:'[hero]',name:'主角',sex:'女生'}]));
       person.outfits = [{name:'dress',id:'d',text:'white_dress',formId:'a'}];
       Characters.saveCharacters([person]);
       SceneRoles.pick([person,person]);
       document.getElementById('scenePrompt').value = '【人物·人物1】, 【人物·人物2】';
       const pick = (index, label, value) => {
+        if (label === '形态') return document.querySelectorAll('.person-row')[index].querySelector('.row-form button[value="'+value+'"]').click();
         const field=document.querySelectorAll('.person-row select[aria-label="'+label+'"]')[index];
         field.value=value;
         field.dispatchEvent(new Event('change'));
@@ -256,7 +268,9 @@ def run(browser):
       return Library.artworks.length===2 && recipe.characterRows[0].id===person.id &&
         recipe.characterRows[1].formId==='b' && saved.characterRows[0].outfitId==='d' &&
         saved.fullPrompt.includes('blue_eyes, white_dress') && person.forms.length===2 &&
-        person.outfits[0].formId==='a' && !(await StudioStorage.diagnose()).length;
+        person.roles[0]==='男生' && person.forms[0].roles[1]==='主角' &&
+        recipe.characterRows[0].roles[0]==='女生' && saved.characterRows[0].sex==='女生' &&
+        SceneRoles.readAliases()[0].text==='[hero]' && person.outfits[0].formId==='a' && !(await StudioStorage.diagnose()).length;
     }""")
     copy.context.close()
     print('PASS mock archive and recipe look round-trip across independent contexts')
