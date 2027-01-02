@@ -111,6 +111,7 @@ const ImageDialog = (() => {
   // Image preview, actions, move confirmation and download lifecycle.
   let batchShareDownloading = false;
   let currentImage = null;
+  let characterCover = null;
   let pendingMove = null;
   let imagePreviewUrl = '';
 
@@ -118,6 +119,7 @@ const ImageDialog = (() => {
     const dialog = $('imageDialog');
     if (dialog.open) return;
     currentImage = null;
+    characterCover = null;
     imageOpenRequest++;
     dialog.removeAttribute('aria-busy');
     if (imagePreviewUrl) URL.revokeObjectURL(imagePreviewUrl);
@@ -200,9 +202,10 @@ const ImageDialog = (() => {
   }
 
   let imageOpenRequest = 0;
-  async function openImageDialog(item) {
+  async function openImageDialog(item, coverTarget = null) {
     if (!item) return;
     currentImage = null;
+    characterCover = null;
     const request = ++imageOpenRequest;
     const dialog = $('imageDialog');
     if (!item.blob) {
@@ -226,6 +229,7 @@ const ImageDialog = (() => {
     }
     dialog.removeAttribute('aria-busy');
     currentImage = item;
+    characterCover = coverTarget;
     const recipe = Library.recipes.find(value => value.id === item.recipeId);
     $('imageDialogTitle').textContent = item.title || '图片记录';
     $('imageDialogMeta').textContent = `${recipe?.name || '未关联配方'} · ${recordTimeText(item, item.imported ? '导入时间' : '生成时间')}`;
@@ -233,7 +237,12 @@ const ImageDialog = (() => {
     imagePreviewUrl = URL.createObjectURL(item.blob);
     $('imageDialogPreview').src = imagePreviewUrl;
     $('imageTags').value = (Array.isArray(item.tags) ? item.tags : splitTags(item.tags)).join(', ');
-    $('imageSetCover').disabled = !recipe;
+    const coverButton = $('imageSetCover');
+    coverButton.disabled = !characterCover && !recipe;
+    coverButton.dataset.flatTooltip = characterCover
+      ? '设为人物封面' + (characterCover.label ? ' · ' + characterCover.label : '')
+      : '设为配方封面';
+    coverButton.setAttribute('aria-label', coverButton.dataset.flatTooltip);
     syncImageFavorite(item);
     try {
       renderImageDetails(item);
@@ -286,7 +295,7 @@ const ImageDialog = (() => {
       try { await action(item); }
       catch (error) { toast(`操作失败：${error.message}`); }
       finally {
-        button.disabled = id === 'imageSetCover' && !Library.recipes.some(recipe => recipe.id === currentImage?.recipeId);
+        button.disabled = id === 'imageSetCover' && !characterCover && !Library.recipes.some(recipe => recipe.id === currentImage?.recipeId);
       }
     };
   }
@@ -308,6 +317,7 @@ const ImageDialog = (() => {
   });
 
   onImageAction('imageSetCover', async item => {
+    if (characterCover) return Characters.setCover(item, characterCover);
     await StudioStorage.writeGallery((artworks, recipes, onResult) => {
       onResult(artworks.get(item.id), artwork => {
         if (!item.recipeId || artwork?.recipeId !== item.recipeId) throw new Error('图片已移走或删除');

@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="application-version" content="2.32.15">
+<meta name="application-version" content="2.32.16">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <meta name="description" content="本地优先的 NovelAI 生图与提示词档案工具，集中管理配方、人物、散词、图片和生成参数。">
@@ -27,7 +27,7 @@ window.addEventListener('unhandledrejection', event => {
 </script>
 <script src="./assets/jszip.min.js?v=acc7e41455a80765"></script>
 <link rel="stylesheet" href="./assets/nai-base.css?v=4278afff42666cc7">
-<link rel="stylesheet" href="./assets/flat-ui.css?v=8eb4fbee3286775b">
+<link rel="stylesheet" href="./assets/flat-ui.css?v=e3e6fb3267fa3427">
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png">
 <meta name="mobile-web-app-capable" content="yes">
@@ -374,8 +374,12 @@ FORM: 动画制作曝光表，候选方向第 6，seed 350de12c；状态变化�
   <div class="dialog-inner">
     <div class="dialog-head"><h2 id="trashTitle">回收站</h2><button class="icon-btn" aria-label="关闭" data-close-dialog="trashDialog">×</button></div>
     <div class="archive-actions"><select id="trashType" aria-label="资料类型"></select><input type="search" id="trashSearch" aria-label="搜索回收站" placeholder="搜索回收站"></div>
-    <p id="trashCount" role="status"></p><div id="trashList"></div>
-    <div class="archive-actions"><button class="secondary" id="trashSelect">全选当前</button><button class="primary" id="trashRestore">恢复所选</button><button class="danger-btn" id="trashPurge">永久删除所选</button></div>
+    <div class="trash-summary">
+      <span id="trashCount" role="status"></span>
+      <button type="button" class="icon-btn flat-tool" id="trashSelect" aria-label="全选当前" aria-pressed="false" disabled><svg class="icon" aria-hidden="true"><use href="#i-square-check-big"/></svg></button>
+    </div>
+    <div id="trashList"></div>
+    <div class="archive-actions trash-actions"><button class="primary" id="trashRestore">恢复所选</button><button class="danger-btn" id="trashPurge">永久删除所选</button></div>
   </div>
 </dialog>
 <div class="toast" id="toast" role="status"></div>
@@ -383,23 +387,23 @@ FORM: 动画制作曝光表，候选方向第 6，seed 350de12c；状态变化�
 <script src="./assets/nai-studio.js?v=8e47c92ab1828020"></script>
 <script src="./assets/nai-storage.js?v=2f2e0532956f62a8"></script>
 <script src="./assets/nai-drag.js?v=aecb45ca104116c8"></script>
-<script src="./assets/nai-library.js?v=b8bc03e3111c22b6"></script>
+<script src="./assets/nai-library.js?v=46e9dae9d5012924"></script>
 <script src="./assets/nai-scene-roles.js?v=7518b316accce00a"></script>
 <script src="./assets/nai-workbench.js?v=3be1c5501380bd65"></script>
 <script src="./assets/nai-settings.js?v=4a0947325914d9ab"></script>
-<script src="./assets/nai-looks.js?v=ead5839a89695a9e"></script>
-<script src="./assets/nai-characters.js?v=6a9df5d50cd9f61b"></script>
+<script src="./assets/nai-looks.js?v=7cc35ea628826c57"></script>
+<script src="./assets/nai-characters.js?v=682ae3b30cbe1736"></script>
 <script src="./assets/nai-recipes.js?v=77365fbf573088b9"></script>
 <script src="./assets/nai-gallery.js?v=fbfff08d643b1bc2"></script>
 <script src="./assets/nai-selection.js?v=dc7bf61263facb18"></script>
 <script src="./assets/nai-word-gallery.js?v=cf35f058c385c774"></script>
 <script src="./assets/nai-words.js?v=c067248bb51b79b1"></script>
-<script src="./assets/nai-image-dialog.js?v=a7a963dc100d7488"></script>
+<script src="./assets/nai-image-dialog.js?v=1f61d127930d1673"></script>
 <script src="./assets/nai-picker.js?v=b3868c31b867287d"></script>
 <script src="./assets/nai-image-metadata.js?v=32a34683049bf296"></script>
 <script src="./assets/nai-generation.js?v=e46a331fee0ea383"></script>
 <script src="./assets/nai-backup.js?v=03685dcccec2052c"></script>
-<script src="./assets/nai-backup-restore.js?v=875b47084e7b500a"></script>
+<script src="./assets/nai-backup-restore.js?v=8c45143ee1e64d3b"></script>
 <script src="./assets/nai-backup-export.js?v=3fa87414784c9c2d"></script>
 <script src="./assets/nai-vibes.js?v=ed35f999ed28096d"></script>
 <script src="./assets/nai-image-import.js?v=9ee1eb8bd4afd5ba"></script>
@@ -407,7 +411,7 @@ FORM: 动画制作曝光表，候选方向第 6，seed 350de12c；状态变化�
 <script src="./assets/nai-features.js?v=2133b2b5f268b3aa"></script>
 <script src="./assets/flat-controls.js?v=f75deaa3e4c27ac5"></script>
 <script src="./assets/nai-thumbnails.js?v=fc045fe7ba45f1b8"></script>
-<script src="./assets/nai-trash.js?v=ed7590a582802505"></script>
+<script src="./assets/nai-trash.js?v=b990850b47b4e0ee"></script>
 <script src="./assets/nai-boot.js?v=9eb7b5595526f14b"></script>
 <script>
 if (document.documentElement.dataset.scriptFailure) {

@@ -138,9 +138,9 @@ const Library = (() => {
     return list;
   }
 
-  function bindImageAction(button, id) {
+  function bindImageAction(button, id, getCharacterCover) {
     let timer = 0;
-    const open = () => ImageDialog.openImageDialog(artworksCache.find(item => item.id === id));
+    const open = () => ImageDialog.openImageDialog(artworksCache.find(item => item.id === id), getCharacterCover?.());
     Backup.workspace?.markImage(button);
     button.onclick = () => Backup.workspace ? Backup.workspace.toggleImage(id) : SelectionTools.selectingImages ? SelectionTools.toggleArtworkSelection(id) : open();
     button.oncontextmenu = event => { event.preventDefault(); open(); };

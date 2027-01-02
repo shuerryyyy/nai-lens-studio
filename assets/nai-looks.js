@@ -27,14 +27,17 @@ const Looks = (() => {
   function remember(person, row) {
     write([person.id,'options',row.formId], { styleIds: row.styleIds, outfitId: row.outfitId });
   }
+  function formOptions(person,includeAll) {
+    const options = [{id:'', name:'原设'}, ...(person.forms || [])];
+    if (includeAll) options.unshift({id:null, name:'全部'});
+    return options;
+  }
   function buttons(person, onChange, current = selectedForm(person), includeAll = false, local = false) {
     const group = document.createElement('div');
     group.className = 'look-buttons';
     group.setAttribute('role','group');
     group.setAttribute('aria-label', local ? '形态' : person.name + (includeAll ? '的作品筛选' : '的导入形态'));
-    const options = [{ id:'', name:'原设' }, ...(person.forms || [])];
-    if (includeAll) options.unshift({id:null, name:'全部'});
-    for (const {id,name} of options) {
+    for (const {id,name} of formOptions(person,includeAll)) {
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'role-chip';
@@ -54,19 +57,19 @@ const Looks = (() => {
 
   // Keep the common two or three choices directly tappable. Long lists use
   // the system picker so the active name stays visible on narrow screens.
-  function importControl(person,onChange,row = null) {
-    const forms = person.forms || [];
-    const current = row ? row.formId || '' : selectedForm(person);
+  function formControl(person,onChange,{row,filter}) {
+    const includeAll = filter !== undefined;
+    const current = includeAll ? filter : row ? row.formId || '' : selectedForm(person);
     const missing = current && !formOf(person,current);
-    if (!missing && forms.length <= 2 && forms.reduce((size,f)=>size+f.name.length,0) <= 6)
-      return buttons(person,onChange,current,false,!!row);
+    const choices = formOptions(person,includeAll);
+    if (!missing && choices.length <= 3 && choices.reduce((size,f)=>size+f.name.length,0) <= 8)
+      return buttons(person,onChange,current,includeAll,!!row);
     const field = document.createElement('select');
-    field.setAttribute('aria-label',row ? '形态' : person.name+'的导入形态');
-    field.add(new Option('原设',''));
-    for (const form of forms) field.add(new Option(form.name,form.id));
-    if (missing) field.add(new Option('原形态已失效',current));
-    field.value = current;
+    field.setAttribute('aria-label',row ? '形态' : person.name + (includeAll ? '的作品筛选' : '的导入形态'));
+    if (missing) choices.push({name:'原形态已失效',id:current});
+    for (const {id,name} of choices) field.add(new Option(name,id ?? '',false,id === current));
     field.onchange = () => {
+      if (includeAll) return onChange(choices[field.selectedIndex].id);
       const id = field.value;
       if (row) field.value = current;
       else write([person.id,'form'],id);
@@ -74,6 +77,8 @@ const Looks = (() => {
     };
     return field;
   }
+  const importControl = (person,onChange,row) => formControl(person,onChange,{row});
+  const filterControl = (person,onChange,filter) => formControl(person,onChange,{filter});
 
   // A replacement must refer to an unambiguous, exact range of the original
   // text. Never split weighted expressions or rewrite unrelated punctuation.
@@ -484,5 +489,5 @@ const Looks = (() => {
   $('addForm').onclick = () => openShape();
   $('addStyle').onclick = () => add('lookStyles',null,{part:'发型',baseOnly:true});
   $('addOutfit').onclick = () => add('outfits');
-  return Object.freeze({ edit, add, collect, parts, buttons, importControl, formOf, base, negative, fits, range, preferred, assemble, same, remember, selectedForm });
+  return Object.freeze({ edit, add, collect, parts, buttons, importControl, filterControl, formOf, base, negative, fits, range, preferred, assemble, same, remember, selectedForm });
 })();

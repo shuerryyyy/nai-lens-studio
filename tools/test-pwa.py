@@ -418,7 +418,7 @@ def main():
             mobile(browser, playwright.devices, url)
             context = browser.new_context()
             page = context.new_page()
-            open_app(page, (ROOT / "download/nai-lens-studio-v2.32.15-standalone.html").as_uri())
+            open_app(page, (ROOT / "download/nai-lens-studio-v2.32.16-standalone.html").as_uri())
             assert page.locator("link[rel=manifest]").count() == 0
             print("PASS  downloadable HTML opens via file://")
             context.close()

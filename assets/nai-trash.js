@@ -5,6 +5,13 @@
   const type = $('trashType'), search = $('trashSearch'), list = $('trashList');
   for (const [key, name] of Object.entries(types)) type.add(new Option(name, key));
   let rows = [], visible = [], loading = 0;
+  const select = $('trashSelect');
+  function syncSelection() {
+    const all = visible.length > 0 && !list.querySelector('input:not(:checked)');
+    select.disabled = !visible.length;
+    select.setAttribute('aria-pressed', String(all));
+    select.setAttribute('aria-label', all ? '取消全选当前' : '全选当前');
+  }
   const title = row => row.name || row.title || types[type.value] + ' #' + row.id;
   function render() {
     const query = search.value.trim().toLowerCase();
@@ -19,11 +26,13 @@
       label.append(box, title(row) + ' · ' + new Date(row.deletedAt).toLocaleString());
       list.append(label);
     }
+    syncSelection();
   }
   async function load() {
     const revision = ++loading;
     rows = visible = [];
     list.replaceChildren();
+    syncSelection();
     $('trashCount').textContent = '正在读取…';
     try {
       const key = type.value;
@@ -43,9 +52,11 @@
   };
   type.onchange = () => load();
   search.oninput = render;
-  $('trashSelect').onclick = () => {
-    const boxes = [...list.querySelectorAll('input')], all = boxes.every(box => box.checked);
-    boxes.forEach(box => box.checked = !all);
+  list.onchange = syncSelection;
+  select.onclick = () => {
+    const checked = select.getAttribute('aria-pressed') !== 'true';
+    list.querySelectorAll('input').forEach(box => box.checked = checked);
+    syncSelection();
   };
   async function apply(action) {
     const picked = [...list.querySelectorAll('input:checked')].map(box => visible[box.value]);

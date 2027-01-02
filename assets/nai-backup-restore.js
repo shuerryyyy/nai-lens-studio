@@ -14,7 +14,7 @@ const BackupRestore = (() => {
     const incomingRevision = revision(incoming), existingRevision = revision(existing);
     if (!incomingRevision || incomingRevision <= existingRevision) return { record: { ...existing }, changed: false };
     const record = { ...existing };
-    const editable = ['name', 'fullPrompt', 'negativePrompt', ...Object.keys(Characters.characterFieldLabels), 'roles', 'forms', 'outfits', 'lookStyles', 'lookCombinations', 'tags', 'favorite', 'note', 'sourceUrl', 'author'];
+    const editable = ['name', 'fullPrompt', 'negativePrompt', ...Object.keys(Characters.characterFieldLabels), 'roles', 'coverRef', 'forms', 'outfits', 'lookStyles', 'lookCombinations', 'tags', 'favorite', 'note', 'sourceUrl', 'author'];
     for (const key of editable) {
       // An explicit empty value is an edit; a field absent in old formats is not.
       if (Object.prototype.hasOwnProperty.call(incoming, key)) record[key] = incoming[key];

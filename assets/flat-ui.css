@@ -708,7 +708,11 @@ body:not(.select-export) .main:has(#view-words.active)>.topbar {position:static}
 #characterInspector .character-actions button {min-width:0;flex:0 1 44px;padding:0}
 #characterInspector .character-card {padding:0;border:0}
 #characterInspector .character-details {margin-top:6px;padding-top:8px}
-#characterInspector .recipe-images-head {padding-top:12px;margin-bottom:10px}
+#characterInspector .recipe-images-head {padding-top:8px;margin-bottom:6px;gap:8px}
+#characterInspector .recipe-images-head b {flex:none;white-space:nowrap}
+#characterInspector .recipe-images-head .import-form {flex:0 1 auto;justify-content:flex-end}
+#characterInspector .recipe-images-head select {min-width:0}
+#characterInspector .recipe-images:empty {display:none}
 #characterBatchBar .batch-bar {flex-wrap:nowrap;gap:2px;padding:3px 6px}
 #characterBatchBar .batch-bar span {width:auto;white-space:nowrap}
 #characterBatchBar .batch-bar button {min-width:0;flex:0 1 44px;padding:0}
@@ -1045,6 +1049,14 @@ html:has(#imageZoom[open]),body:has(#imageZoom[open]) .app {overflow:hidden;over
 .archive-actions :is(button,select,input) { min-height:44px; min-width:0; max-width:100%; }
 .archive-actions :is(select,input) { flex:1 1 130px; font-size:16px; }
 #trashDialog .dialog-inner { max-height:80dvh; overflow:auto; }
+#trashDialog .dialog-head {align-items:center;padding-bottom:10px;margin-bottom:14px}
+#trashDialog .archive-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0}
+#trashDialog .archive-actions > * {width:100%;height:44px;padding:0 8px}
+#trashDialog #trashType {padding-right:26px}
+.trash-summary {display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:4px;color:var(--muted);font-size:13px}
+#trashSelect {width:44px;height:44px;flex:0 0 44px}
+#trashDialog .trash-actions {margin-top:10px}
+#trashDialog .trash-actions button {white-space:nowrap;font-size:14px;padding-inline:4px}
 #trashList { max-height:40dvh; overflow:auto; }
 #trashList label { display:flex; align-items:center; gap:10px; min-height:44px; overflow-wrap:anywhere; }
 #trashList input { width:20px; flex:none; }
@@ -1106,14 +1118,11 @@ html:has(#imageZoom[open]),body:has(#imageZoom[open]) .app {overflow:hidden;over
 #lookOptions input[type=checkbox] {width:18px;height:18px}
 #lookOptions .archive-actions {margin:0}
 #lookOptions .archive-actions button,#lookActions button {flex:1;padding-inline:5px}
-.look-tile {min-width:0;display:grid;align-content:start;gap:4px}
-.look-tile .recipe-image {width:100%}
-.look-tile .role-chip {justify-content:center;white-space:normal;line-height:1.3;padding:5px}
 .row-tools .look-warning {color:var(--danger);background:var(--input)}
 .person-row .look-controls {gap:6px;margin:6px 0}
 .person-row .look-controls select {flex:1 1 108px;padding-inline:8px;font-size:14px}
 @media(max-width:760px),(pointer:coarse) {
-  .look-buttons .role-chip,.form-switch button,.form-tabs button.role-chip,#shapeLinks summary,.look-tile .role-chip {min-height:44px}
+  .look-buttons .role-chip,.form-switch button,.form-tabs button.role-chip,#shapeLinks summary {min-height:44px}
   .look-buttons .role-chip {padding:7px 10px}
   #lookOptions :is(input:not([type=checkbox]),textarea,select),.person-row .look-controls select {font-size:16px}
   .form-tabs {scrollbar-width:none}

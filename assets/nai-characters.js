@@ -48,14 +48,28 @@ const Characters = (() => {
   function imageKey(item) {
     return item.transferId || Backup.withTransferId(item,'artwork',Backup.deviceId()).transferId;
   }
+  function coverImage(person,id,images) {
+    const ref = (id ? Looks.formOf(person,id) : person)?.coverRef;
+    return (ref && images.find(image => imageKey(image) === ref)) || images[0];
+  }
+  function setCover(item,{personId,formId,label}) {
+    const list = characters(), person = list.find(p => p.id === personId);
+    if (!person) throw new Error('人物已失效');
+    const target = formId ? Looks.formOf(person,formId) : person;
+    if (!target) throw new Error('该形态已失效');
+    if (item.deletedAt || !Library.artworks.some(image => image.id === item.id)) throw new Error('图片已删除');
+    target.coverRef = imageKey(item);
+    person.updatedAt = Date.now();
+    saveCharacters(list);
+    toast('已设为「' + person.name + (label ? ' · ' + label : '') + '」封面');
+  }
   function updateCover(person,id,images,card) {
-    const ref = Looks.formOf(person,id)?.coverRef;
-    const cover = ref && images.find(image => imageKey(image) === ref);
+    const cover = coverImage(person,id,images);
     const img = card.querySelector('img');
-    if (img && images.length && img.dataset.artThumb !== String((cover || images[0]).id)) {
+    if (img && cover && img.dataset.artThumb !== String(cover.id)) {
       const next = img.cloneNode(false);
       next.removeAttribute('src');
-      next.dataset.artThumb = (cover || images[0]).id;
+      next.dataset.artThumb = cover.id;
       img.replaceWith(next);
     }
   }
@@ -71,37 +85,27 @@ const Characters = (() => {
     const grid = inspector.querySelector('.recipe-images');
     function filter(id) {
       imageFilter = id;
-      const filtered = id === null ? images : images.filter(image => {
-        const rows = image.characterRows?.filter(r => r.id === person.id);
-        return rows?.length ? rows.some(r => (r.formId || '') === id) : !id;
-      });
-      head.querySelector('b').textContent = '立图 · ' + filtered.length;
       grid.replaceChildren();
-      const form = Looks.formOf(person,id);
-      for (const item of filtered) {
-        const tile = document.createElement('div');
-        tile.className = 'look-tile';
-        tile.innerHTML = `<button type="button" class="recipe-image${SelectionTools.hasArtwork(item.id) ? ' selected' : ''}" data-image-id="${item.id}">${SelectionTools.selectionMark(item)}<img loading="lazy" decoding="async" data-art-thumb="${item.id}" alt="${escapeHTML(item.title || person.name)}"></button>`;
-        Library.bindImageAction(tile.firstChild,Number(item.id));
-        if (form && !SelectionTools.selectingImages) {
-          const cover = document.createElement('button');
-          cover.type = 'button';
-          cover.className = 'role-chip';
-          cover.textContent = form.coverRef && form.coverRef === imageKey(item) ? '✓ 形态封面' : '设为封面';
-          cover.onclick = () => {
-            try {
-              const list = characters(), current = list.find(p=>p.id===person.id);
-              const target = current && Looks.formOf(current,id);
-              if (!target) return toast('该形态已失效');
-              target.coverRef = imageKey(item);
-              current.updatedAt = Date.now();
-              saveCharacters(list);
-            } catch (e) { toast('保存失败：'+e.message); }
-          };
-          tile.append(cover);
-        }
-        grid.append(tile);
+      for (const item of images) {
+        const rows = item.characterRows?.filter(row => row.id === person.id);
+        const ids = rows?.length ? rows.map(row => row.formId || '') : [''];
+        if (id !== null && !ids.includes(id)) continue;
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'recipe-image' + (SelectionTools.hasArtwork(item.id) ? ' selected' : '');
+        button.dataset.imageId = item.id;
+        button.innerHTML = `${SelectionTools.selectionMark(item)}<img loading="lazy" decoding="async" data-art-thumb="${item.id}" alt="${escapeHTML(item.title || person.name)}">`;
+        Library.bindImageAction(button,Number(item.id),() => {
+          // A group image can include the same character in several forms.
+          const preferred = ids.length > 1 ? Looks.selectedForm(person) : ids[0];
+          const formId = id ?? (ids.includes(preferred) ? preferred : ids[0]);
+          const label = formId ? Looks.formOf(person,formId)?.name : person.forms?.length ? '原设' : '';
+          return {personId:person.id, formId, label};
+        });
+        grid.append(button);
       }
+      grid.classList.toggle('single-row', grid.childElementCount <= 3);
+      head.querySelector('b').textContent = '立图 · ' + grid.childElementCount;
     }
     function preview(id) {
       const labels = article.querySelector('.person-labels');
@@ -129,7 +133,10 @@ const Characters = (() => {
       title.textContent = '导入形态';
       control.append(title,Looks.importControl(person,preview));
       article.querySelector('.person-summary').append(control);
-      head.after(Looks.buttons(person,filter,imageFilter,true));
+      const filters = document.createElement('div');
+      filters.className = 'import-form';
+      filters.append(Looks.filterControl(person,filter,imageFilter));
+      head.append(filters);
     }
     preview(Looks.selectedForm(person));
     filter(imageFilter);
@@ -279,10 +286,9 @@ const Characters = (() => {
     listElement.innerHTML = list.map(person => {
       const images = groups.get('id:' + person.id);
       const id = escapeHTML(person.id);
-      const ref = Looks.formOf(person,Looks.selectedForm(person))?.coverRef;
-      const chosen = ref && images.find(item=>imageKey(item) === ref);
+      const chosen = coverImage(person,Looks.selectedForm(person),images);
       const cover = images.length
-        ? `<img class="recipe-cover" loading="lazy" decoding="async" data-art-thumb="${(chosen || images[0]).id}" alt="${escapeHTML(person.name)}">`
+        ? `<img class="recipe-cover" loading="lazy" decoding="async" data-art-thumb="${chosen.id}" alt="${escapeHTML(person.name)}">`
         : '<div class="recipe-cover empty-cover">暂无立图</div>';
       const selected = SelectionTools.hasRecord('characters', person.id);
       const attributes = selectingPeople ? `aria-pressed="${selected}"` : 'aria-controls="characterInspector" aria-expanded="false"';
@@ -438,6 +444,6 @@ const Characters = (() => {
 
   return Object.freeze({
     baseRoles, shapeRoles, readFields, saveFromRow, collapseCharacter, useCharacter, characterPrompt, renderCharacters, characters,
-    inferredArtworkCharacterIds, saveCharacters, artworkCharacterNames, characterFieldLabels,
+    inferredArtworkCharacterIds, saveCharacters, setCover, artworkCharacterNames, characterFieldLabels,
   });
 })();
